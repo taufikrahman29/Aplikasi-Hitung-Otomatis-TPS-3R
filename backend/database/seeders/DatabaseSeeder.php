@@ -10,21 +10,54 @@ use Illuminate\Support\Facades\Hash;
 class DatabaseSeeder extends Seeder
 {
     /**
-     * Seed the application's database with admin account and default settings.
+     * Seed the application's database with authorized admin accounts and default settings.
      * No dummy transactions are seeded so production starts clean.
      */
     public function run(): void
     {
-        $adminEmail = env('ADMIN_EMAIL', 'admin@tps3r.jembarmanah.id');
-        $adminPassword = env('ADMIN_PASSWORD', 'Admin123!');
-
-        User::query()->updateOrCreate(
-            ['email' => $adminEmail],
+        $admins = [
+            [
+                'name' => 'Ridwan Nur Rohman',
+                'phone' => '082319000239',
+                'email' => 'ridwan@tps3r.jembarmanah.id',
+                'password' => 'Ridwan3R#2026',
+            ],
+            [
+                'name' => 'Asep Hendra Pamungkas',
+                'phone' => '089346245897',
+                'email' => 'asep@tps3r.jembarmanah.id',
+                'password' => 'Asep3R#2026',
+            ],
+            [
+                'name' => 'M Yakub',
+                'phone' => '088971458865',
+                'email' => 'yakub@tps3r.jembarmanah.id',
+                'password' => 'Yakub3R#2026',
+            ],
+            [
+                'name' => 'Taufik',
+                'phone' => '082214139962',
+                'email' => 'taufik@tps3r.jembarmanah.id',
+                'password' => 'Taufik3R#2026',
+            ],
             [
                 'name' => 'Admin TPS 3R Jembarmanah',
-                'password' => Hash::make($adminPassword),
-            ]
-        );
+                'phone' => null,
+                'email' => env('ADMIN_EMAIL', 'admin@tps3r.jembarmanah.id'),
+                'password' => env('ADMIN_PASSWORD', 'Admin123!'),
+            ],
+        ];
+
+        foreach ($admins as $admin) {
+            User::query()->updateOrCreate(
+                ['email' => $admin['email']],
+                [
+                    'name' => $admin['name'],
+                    'phone' => $admin['phone'],
+                    'password' => Hash::make($admin['password']),
+                ]
+            );
+        }
 
         $defaults = [
             'tps_name' => 'TPS 3R JEMBARMANAH',

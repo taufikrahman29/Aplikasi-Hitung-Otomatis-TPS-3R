@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Lock, Mail, LogIn, ShieldCheck } from 'lucide-react';
+import { Lock, Phone, LogIn, ShieldCheck } from 'lucide-react';
 import LogoMark from '../components/LogoMark';
 import api from '../lib/api';
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
+  const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -16,12 +16,14 @@ export default function LoginPage() {
     setError('');
     setLoading(true);
     try {
-      const { data } = await api.post('/login', { email, password });
+      const { data } = await api.post('/login', { login, password });
       localStorage.setItem('tps3r_token', data.token);
       localStorage.setItem('tps3r_user', JSON.stringify(data.user));
       navigate('/');
     } catch (err) {
-      setError(err.response?.data?.message || 'Gagal masuk. Periksa email dan kata sandi Anda.');
+      setError(
+        err.response?.data?.message || 'Gagal masuk. Periksa No. HP / Email dan kata sandi Anda.'
+      );
     } finally {
       setLoading(false);
     }
@@ -54,15 +56,17 @@ export default function LoginPage() {
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Email Admin</label>
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+              No. HP / Email Admin
+            </label>
             <div className="relative">
-              <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
-                type="email"
+                type="text"
                 required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@tps3r.jembarmanah.id"
+                value={login}
+                onChange={(e) => setLogin(e.target.value)}
+                placeholder="Contoh: 082319000239"
                 className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
               />
             </div>
@@ -96,4 +100,3 @@ export default function LoginPage() {
     </div>
   );
 }
-

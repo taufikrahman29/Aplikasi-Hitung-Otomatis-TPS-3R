@@ -27,18 +27,19 @@ class TransactionAndReportTest extends TestCase
     public function test_admin_can_login_with_valid_credentials(): void
     {
         User::query()->create([
-            'name' => 'Admin TPS 3R',
-            'email' => 'admin@tps3r.jembarmanah.id',
-            'password' => Hash::make('Admin123!'),
+            'name' => 'Ridwan Nur Rohman',
+            'email' => 'ridwan@tps3r.jembarmanah.id',
+            'phone' => '082319000239',
+            'password' => Hash::make('Ridwan3R#2026'),
         ]);
 
         $response = $this->postJson('/api/login', [
-            'email' => 'admin@tps3r.jembarmanah.id',
-            'password' => 'Admin123!',
+            'login' => '082319000239',
+            'password' => 'Ridwan3R#2026',
         ]);
 
         $response->assertStatus(200)
-            ->assertJsonStructure(['token', 'user' => ['id', 'name', 'email']]);
+            ->assertJsonStructure(['token', 'user' => ['id', 'name', 'email', 'phone']]);
     }
 
     public function test_monthly_report_calculates_cator_penarikan_total_and_backdated_correctly(): void

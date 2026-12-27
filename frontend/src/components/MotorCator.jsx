@@ -80,3 +80,4 @@ export default function MotorCator({ className = 'w-28 h-20', rolling = true }) 
     </motion.svg>
   );
 }
+

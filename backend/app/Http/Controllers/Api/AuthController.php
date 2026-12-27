@@ -12,16 +12,22 @@ class AuthController extends Controller
 {
     public function login(Request $request): JsonResponse
     {
-        $credentials = $request->validate([
-            'email' => ['required', 'email'],
+        $validated = $request->validate([
+            'login' => ['required_without:email', 'string'],
+            'email' => ['required_without:login', 'string'],
             'password' => ['required', 'string'],
         ]);
 
-        $user = User::query()->where('email', $credentials['email'])->first();
+        $identifier = trim((string) ($validated['login'] ?? $validated['email'] ?? ''));
 
-        if (! $user || ! Hash::check($credentials['password'], $user->password)) {
+        $user = User::query()
+            ->where('phone', $identifier)
+            ->orWhere('email', $identifier)
+            ->first();
+
+        if (! $user || ! Hash::check($validated['password'], $user->password)) {
             return response()->json([
-                'message' => 'Email atau kata sandi tidak valid.',
+                'message' => 'No. HP / Email atau kata sandi tidak valid.',
             ], 401);
         }
 
@@ -33,6 +39,7 @@ class AuthController extends Controller
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
+                'phone' => $user->phone,
             ],
         ]);
     }
@@ -46,6 +53,7 @@ class AuthController extends Controller
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
+                'phone' => $user->phone,
             ],
         ]);
     }
@@ -59,4 +67,3 @@ class AuthController extends Controller
         ]);
     }
 }
-

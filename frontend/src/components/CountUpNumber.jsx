@@ -45,3 +45,4 @@ export default function CountUpNumber({
 
   return <>{formatter(display)}</>;
 }
+
