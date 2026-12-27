@@ -1,6 +1,7 @@
 FROM php:8.2-cli
 
 RUN apt-get update && apt-get install -y \
+    ca-certificates \
     git \
     curl \
     libpng-dev \
@@ -23,3 +24,4 @@ RUN composer install --no-dev --optimize-autoloader --no-interaction \
 EXPOSE 8080
 
 CMD sh -c "php artisan migrate --force && php artisan db:seed --force && php artisan serve --host=0.0.0.0 --port=${PORT:-8080}"
+
