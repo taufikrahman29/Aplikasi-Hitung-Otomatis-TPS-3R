@@ -1,0 +1,18 @@
+# Ignore environment files and secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies
+node_modules/
+vendor/
+
+# Build & logs
+frontend/dist/
+backend/public/hot
+backend/public/storage
+backend/storage/*.key
+backend/database/database.sqlite
+*.log
+.DS_Store
+Thumbs.db
