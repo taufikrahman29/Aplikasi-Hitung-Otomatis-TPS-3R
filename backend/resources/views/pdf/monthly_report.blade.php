@@ -73,9 +73,20 @@
     @endphp
 
     <div class="header">
-        <p class="brand-title">{{ $settings['tps_name'] ?? 'TPS 3R JEMBARMANAH' }}</p>
-        <p class="brand-sub">{{ $settings['tps_tagline'] ?? 'Bersih Desa, Sehat Lingkungan' }}</p>
-        <p class="brand-addr">{{ $settings['tps_address'] ?? 'Kp. Jembarmanah, Kec. Cikancung, Kab. Bandung' }}</p>
+        <table style="width: 100%; border-collapse: collapse;">
+            <tr>
+                @if(file_exists(public_path('logo-tps3r.png')))
+                <td style="width: 62px; vertical-align: middle;">
+                    <img src="{{ public_path('logo-tps3r.png') }}" alt="Logo TPS 3R" style="width: 52px; height: 52px; border-radius: 10px;" />
+                </td>
+                @endif
+                <td style="vertical-align: middle;">
+                    <p class="brand-title">{{ $settings['tps_name'] ?? 'TPS 3R JEMBARMANAH' }}</p>
+                    <p class="brand-sub">{{ $settings['tps_tagline'] ?? 'Bersih Desa, Sehat Lingkungan' }}</p>
+                    <p class="brand-addr">{{ $settings['tps_address'] ?? 'Kp. Jembarmanah, Kec. Cikancung, Kab. Bandung' }}</p>
+                </td>
+            </tr>
+        </table>
     </div>
 
     <div class="report-title">
