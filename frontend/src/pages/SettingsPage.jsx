@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Save, Settings, CheckCircle2 } from 'lucide-react';
+import { Save, Settings, CheckCircle2, Loader2 } from 'lucide-react';
 import api from '../lib/api';
+import { useToast } from '../components/ToastContext';
 
 export default function SettingsPage() {
+  const { showToast } = useToast();
   const [form, setForm] = useState({
     tps_name: 'TPS 3R JEMBARMANAH',
     tps_tagline: 'Bersih Desa, Sehat Lingkungan',
@@ -32,6 +34,9 @@ export default function SettingsPage() {
         unit_price: Number(form.unit_price),
       });
       setSaved(true);
+      showToast('Pengaturan TPS 3R berhasil disimpan!', 'success');
+    } catch {
+      showToast('Gagal menyimpan pengaturan.', 'error');
     } finally {
       setSaving(false);
     }
@@ -116,12 +121,13 @@ export default function SettingsPage() {
         <button
           type="submit"
           disabled={saving}
-          className="w-full flex items-center justify-center gap-2 bg-[#0e4287] hover:bg-[#0b356e] text-white text-sm font-bold py-2.5 rounded-xl cursor-pointer"
+          className="btn-interactive w-full flex items-center justify-center gap-2 bg-[#0e4287] hover:bg-[#0b356e] text-white text-sm font-bold py-2.5 rounded-xl cursor-pointer"
         >
-          <Save className="w-4 h-4" />
+          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
           {saving ? 'Menyimpan...' : 'Simpan Pengaturan'}
         </button>
       </form>
     </div>
   );
 }
+

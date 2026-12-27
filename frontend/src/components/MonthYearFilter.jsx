@@ -39,3 +39,4 @@ export default function MonthYearFilter({ month, year, onMonthChange, onYearChan
     </div>
   );
 }
+

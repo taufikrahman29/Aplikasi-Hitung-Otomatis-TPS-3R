@@ -1,5 +1,6 @@
 import React from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate, useOutlet } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Home,
   FileText,
@@ -7,7 +8,8 @@ import {
   Settings,
   Info,
   LogOut,
-  PlusCircle,
+  ArrowLeft,
+  Bell,
 } from 'lucide-react';
 import LogoMark from './LogoMark';
 import api from '../lib/api';
@@ -23,6 +25,8 @@ const navItems = [
 export default function Layout() {
   const navigate = useNavigate();
   const location = useLocation();
+  const outlet = useOutlet();
+  const isHome = location.pathname === '/';
 
   const handleLogout = async () => {
     try {
@@ -37,40 +41,48 @@ export default function Layout() {
   };
 
   return (
-    <div className="min-h-screen bg-[#e8eff7] flex justify-center">
-      <div className="w-full max-w-2xl min-h-screen bg-[#f4f7fb] shadow-xl flex flex-col relative">
+    <div className="min-h-screen bg-[#dce6f2] flex justify-center">
+      <div className="w-full max-w-[460px] min-h-screen bg-[#f3f6fb] shadow-2xl flex flex-col relative">
         {/* Top Navy Header */}
-        <header className="bg-gradient-to-r from-[#0b356e] via-[#0e4287] to-[#1352a2] text-white px-4 py-3.5 sticky top-0 z-30 shadow-md">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <LogoMark className="w-10 h-10 shrink-0" />
+        <header className="bg-gradient-to-r from-[#0a3166] via-[#0d3e80] to-[#114b99] text-white px-4 py-3 sticky top-0 z-30 shadow-md">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {!isHome && (
+                <button
+                  type="button"
+                  onClick={() => navigate(-1)}
+                  className="btn-interactive p-1.5 rounded-lg hover:bg-white/15 cursor-pointer shrink-0"
+                  aria-label="Kembali"
+                >
+                  <ArrowLeft className="w-5 h-5" />
+                </button>
+              )}
+              <LogoMark className="w-9 h-9 shrink-0" spin />
               <div className="min-w-0">
-                <h1 className="text-sm sm:text-base font-extrabold tracking-wide truncate">
-                  TPS 3R JEMBARMANAH
+                <h1 className="text-[15px] font-extrabold tracking-wide leading-tight truncate">
+                  {location.pathname === '/laporan' ? 'Detail Laporan Bulanan' : 'TPS 3R JEMBARMANAH'}
                 </h1>
-                <p className="text-[11px] sm:text-xs text-blue-100/90 italic truncate">
+                <p className="text-[11px] text-blue-100/90 italic leading-tight truncate">
                   Bersih Desa, Sehat Lingkungan
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              {location.pathname !== '/input' && (
-                <button
-                  type="button"
-                  onClick={() => navigate('/input')}
-                  className="inline-flex items-center gap-1.5 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold px-3 py-2 rounded-xl shadow transition cursor-pointer"
-                >
-                  <PlusCircle className="w-4 h-4" />
-                  <span className="hidden sm:inline">Input Surat Jalan</span>
-                  <span className="sm:hidden">Input</span>
-                </button>
-              )}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => navigate('/riwayat')}
+                className="btn-interactive relative p-2 rounded-xl hover:bg-white/15 cursor-pointer"
+                title="Riwayat Terbaru"
+              >
+                <Bell className="w-4 h-4" />
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-500 ring-2 ring-[#0d3e80]" />
+              </button>
               <button
                 type="button"
                 onClick={handleLogout}
                 title="Keluar"
-                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+                className="btn-interactive p-2 rounded-xl hover:bg-white/15 text-white cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -78,13 +90,39 @@ export default function Layout() {
           </div>
         </header>
 
-        {/* Main Content */}
-        <main className="flex-1 px-4 pt-4 pb-24 overflow-x-hidden">
-          <Outlet />
+        {/* Main Content with smooth page transitions */}
+        <main className="flex-1 px-3.5 pt-3.5 pb-28 overflow-x-hidden">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={location.pathname}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {outlet}
+            </motion.div>
+          </AnimatePresence>
         </main>
 
+        {/* Decorative Green Eco Wave above Bottom Nav */}
+        <div className="fixed bottom-[58px] left-1/2 -translate-x-1/2 w-full max-w-[460px] pointer-events-none z-20 overflow-hidden">
+          <svg viewBox="0 0 460 28" className="w-full h-6 block" preserveAspectRatio="none">
+            <path
+              d="M0,28 L0,16 Q75,2 155,14 T310,12 T460,15 L460,28 Z"
+              fill="#dcfce7"
+              fillOpacity="0.9"
+            />
+            <path
+              d="M0,28 L0,20 Q110,10 230,20 T460,18 L460,28 Z"
+              fill="#22c55e"
+              fillOpacity="0.22"
+            />
+          </svg>
+        </div>
+
         {/* Bottom Navigation */}
-        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-2xl bg-white border-t border-slate-200 px-2 py-1.5 z-30 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]">
+        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[460px] bg-white border-t border-slate-200 px-1.5 py-1.5 z-30 shadow-[0_-4px_20px_rgba(15,23,42,0.08)]">
           <div className="grid grid-cols-5 gap-1">
             {navItems.map(({ to, label, icon: Icon }) => (
               <NavLink
@@ -92,17 +130,30 @@ export default function Layout() {
                 to={to}
                 end={to === '/'}
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-semibold transition ${
+                  `relative flex flex-col items-center justify-center py-1 rounded-xl text-[11px] font-semibold transition-colors ${
                     isActive
-                      ? 'text-[#0e4287] bg-blue-50'
-                      : 'text-slate-500 hover:text-slate-700 hover:bg-slate-50'
+                      ? 'text-[#0d3e80]'
+                      : 'text-slate-500 hover:text-slate-700'
                   }`
                 }
               >
                 {({ isActive }) => (
                   <>
-                    <Icon className={`w-5 h-5 mb-0.5 ${isActive ? 'stroke-[2.4]' : 'stroke-[1.8]'}`} />
-                    <span>{label}</span>
+                    <motion.div
+                      whileTap={{ scale: 0.9 }}
+                      transition={{ duration: 0.12 }}
+                      className="flex flex-col items-center"
+                    >
+                      <Icon className={`w-5 h-5 mb-0.5 ${isActive ? 'stroke-[2.4]' : 'stroke-[1.8]'}`} />
+                      <span>{label}</span>
+                    </motion.div>
+                    {isActive && (
+                      <motion.span
+                        layoutId="bottom-nav-pill"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                        className="w-6 h-0.5 rounded-full bg-[#0d3e80] mt-0.5"
+                      />
+                    )}
                   </>
                 )}
               </NavLink>

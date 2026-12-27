@@ -172,3 +172,4 @@ class TransactionController extends Controller
         return $prefix.str_pad((string) $nextSeq, 3, '0', STR_PAD_LEFT);
     }
 }
+

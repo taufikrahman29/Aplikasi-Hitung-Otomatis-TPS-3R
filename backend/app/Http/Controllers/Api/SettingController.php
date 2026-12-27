@@ -40,3 +40,4 @@ class SettingController extends Controller
         ]);
     }
 }
+

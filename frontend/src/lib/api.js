@@ -53,3 +53,4 @@ export async function downloadAuthenticatedFile(path, filename) {
 }
 
 export default api;
+

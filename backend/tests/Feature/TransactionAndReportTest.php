@@ -122,3 +122,4 @@ class TransactionAndReportTest extends TestCase
             ->assertStatus(200);
     }
 }
+

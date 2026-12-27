@@ -45,3 +45,4 @@ export function formatDayMonth(dateStr) {
 export function getMonthLabel(month) {
   return MONTHS_ID.find((m) => m.value === Number(month))?.label || '';
 }
+

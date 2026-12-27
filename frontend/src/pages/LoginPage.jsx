@@ -86,7 +86,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full flex items-center justify-center gap-2 bg-[#0e4287] hover:bg-[#0b356e] disabled:opacity-60 text-white font-bold text-sm py-3 rounded-xl shadow-md transition cursor-pointer"
+            className="btn-interactive w-full flex items-center justify-center gap-2 bg-[#0e4287] hover:bg-[#0b356e] disabled:opacity-60 text-white font-bold text-sm py-3 rounded-xl shadow-md cursor-pointer"
           >
             <LogIn className="w-4 h-4" />
             {loading ? 'Memproses...' : 'Masuk Sistem'}
@@ -96,3 +96,4 @@ export default function LoginPage() {
     </div>
   );
 }
+

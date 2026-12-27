@@ -1,8 +1,13 @@
 import React from 'react';
 
-export default function LogoMark({ className = 'w-9 h-9' }) {
+export default function LogoMark({ className = 'w-9 h-9', spin = false }) {
   return (
-    <svg viewBox="0 0 64 64" className={className} fill="none" xmlns="http://www.w3.org/2000/svg">
+    <svg
+      viewBox="0 0 64 64"
+      className={`${className} ${spin ? 'animate-spin-slow' : ''}`}
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+    >
       <circle cx="32" cy="32" r="30" fill="#ffffff" fillOpacity="0.15" />
       <path
         d="M27.5 14.5L32 7L39.5 19.5L31.5 24L27.5 14.5Z"
@@ -35,3 +40,4 @@ export default function LogoMark({ className = 'w-9 h-9' }) {
     </svg>
   );
 }
+

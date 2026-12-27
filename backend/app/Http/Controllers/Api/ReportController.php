@@ -95,3 +95,4 @@ class ReportController extends Controller
         ]);
     }
 }
+

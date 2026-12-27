@@ -85,3 +85,4 @@ class MonthlyReportService
         return array_values($weeks);
     }
 }
+

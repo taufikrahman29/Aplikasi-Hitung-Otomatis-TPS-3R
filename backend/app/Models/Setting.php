@@ -31,3 +31,4 @@ class Setting extends Model
         return array_merge($defaults, $stored);
     }
 }
+
