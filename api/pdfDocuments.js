@@ -425,13 +425,13 @@ export function renderTandaTerimaPage(doc, docRecord, logoPath) {
   });
 
   y += 8;
-  const cols = [35, 155, 195, contentW - 385];
-  const headers = ['No.', 'Tanggal Penarikan', 'Nomor Kwitansi', 'Total Pembayaran'];
+  const cols = [30, 108, 136, 136, contentW - 410];
+  const headers = ['No.', 'Tanggal Penarikan', 'Nomor Kwitansi', 'Nomor Invoice', 'Total Pembayaran'];
   let cx = left;
   headers.forEach((h, i) => {
     doc.rect(cx, y, cols[i], 22).fillAndStroke(darkGreen, '#0f172a');
-    doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(9.5).text(h, cx + 4, y + 6.5, {
-      width: cols[i] - 8,
+    doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(8.8).text(h, cx + 3, y + 7, {
+      width: cols[i] - 6,
       align: 'center',
     });
     cx += cols[i];
@@ -449,27 +449,29 @@ export function renderTandaTerimaPage(doc, docRecord, logoPath) {
       doc.rect(cx, y, w, 19).fillAndStroke(bg, '#0f172a');
       cx += w;
     });
-    doc.fillColor('#0f172a').font('Helvetica').fontSize(9);
-    doc.text(String(idx + 1), left + 4, y + 5, { width: cols[0] - 8, align: 'center' });
-    doc.text(formatDateLong(item.date), left + cols[0] + 4, y + 5, { width: cols[1] - 8, align: 'center' });
-    doc.text(docRecord.doc_number, left + cols[0] + cols[1] + 4, y + 5, { width: cols[2] - 8, align: 'center' });
-    doc.text(formatRupiah(item.total_biaya), left + cols[0] + cols[1] + cols[2] + 4, y + 5, {
-      width: cols[3] - 8,
+    doc.fillColor('#0f172a').font('Helvetica').fontSize(8.3);
+    doc.text(String(idx + 1), left + 3, y + 5.5, { width: cols[0] - 6, align: 'center' });
+    doc.text(formatDateLong(item.date), left + cols[0] + 3, y + 5.5, { width: cols[1] - 6, align: 'center' });
+    doc.text(docRecord.doc_number, left + cols[0] + cols[1] + 3, y + 5.5, { width: cols[2] - 6, align: 'center' });
+    doc.text(docRecord.doc_number, left + cols[0] + cols[1] + cols[2] + 3, y + 5.5, { width: cols[3] - 6, align: 'center' });
+    doc.text(formatRupiah(item.total_biaya), left + cols[0] + cols[1] + cols[2] + cols[3] + 3, y + 5.5, {
+      width: cols[4] - 6,
       align: 'right',
     });
     y += 19;
   });
 
-  doc.rect(left, y, cols[0] + cols[1] + cols[2], 21).fillAndStroke('#dcfce7', '#0f172a');
-  doc.rect(left + cols[0] + cols[1] + cols[2], y, cols[3], 21).fillAndStroke('#dcfce7', '#0f172a');
+  const spanW = cols[0] + cols[1] + cols[2] + cols[3];
+  doc.rect(left, y, spanW, 21).fillAndStroke('#dcfce7', '#0f172a');
+  doc.rect(left + spanW, y, cols[4], 21).fillAndStroke('#dcfce7', '#0f172a');
   doc.fillColor(darkGreen).font('Helvetica-Bold').fontSize(10).text(
     'TOTAL KESELURUHAN',
     left + 4,
     y + 5.5,
-    { width: cols[0] + cols[1] + cols[2] - 10, align: 'right' }
+    { width: spanW - 10, align: 'right' }
   );
-  doc.text(formatRupiah(docRecord.total_amount), left + cols[0] + cols[1] + cols[2] + 4, y + 5.5, {
-    width: cols[3] - 8,
+  doc.text(formatRupiah(docRecord.total_amount), left + spanW + 3, y + 5.5, {
+    width: cols[4] - 6,
     align: 'right',
   });
   y += 21;
