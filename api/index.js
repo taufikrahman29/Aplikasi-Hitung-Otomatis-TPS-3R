@@ -1253,7 +1253,7 @@ export default async function handler(req, res) {
         if (rec) dailyDocs.push(rec);
       }
 
-      const buf = await buildMonthlyBundlePdf(dailyDocs, mode);
+      const buf = await buildMonthlyBundlePdf(dailyDocs, mode, terbilangRupiah);
       const labelMap = {
         invoice: `Invoice_Bulanan_${report.month_name}_${year}.pdf`,
         kwitansi: `Kwitansi_Bulanan_${report.month_name}_${year}.pdf`,

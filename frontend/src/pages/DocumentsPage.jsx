@@ -349,8 +349,8 @@ export default function DocumentsPage() {
           {monthlyPreview && monthlyPreview.total_tanggal > 0 && (
             <div className="text-[10.5px] text-slate-600 space-y-1 pt-1">
               <p className="font-semibold">
-                Jumlah Dokumen: {monthlyPreview.jumlah_invoice} Invoice &bull; {monthlyPreview.jumlah_kwitansi} Kwitansi &bull; {monthlyPreview.jumlah_tanda_terima} Tanda Terima
-                (Total Paket: {monthlyPreview.total_tanggal * 3} dokumen)
+                Jumlah Dokumen: {monthlyPreview.jumlah_invoice} Invoice &bull; {monthlyPreview.jumlah_kwitansi} Kwitansi &bull; 1 Tanda Terima Rekap
+                (Total Paket: {monthlyPreview.total_tanggal * 2 + 1} dokumen)
               </p>
               <div className="max-h-24 overflow-y-auto bg-white rounded-lg p-2 border border-blue-100 divide-y divide-slate-100">
                 {monthlyPreview.dates.map((d) => (
@@ -407,7 +407,7 @@ export default function DocumentsPage() {
           <span>
             {busyPdf === 'bundle-paket'
               ? 'Menggabungkan Paket PDF...'
-              : `Cetak Paket Dokumen Bulanan (${(monthlyPreview?.total_tanggal ?? 0) * 3} Dokumen)`}
+              : `Cetak Paket Dokumen Bulanan (${(monthlyPreview?.total_tanggal ?? 0) * 2 + (monthlyPreview?.total_tanggal ? 1 : 0)} Dokumen)`}
           </span>
         </button>
       </div>

@@ -443,6 +443,7 @@ export function renderTandaTerimaPage(doc, docRecord, logoPath) {
       doc.addPage({ size: 'A4', layout: 'portrait', margin: 45 });
       y = 45;
     }
+    const rowDocNo = item.doc_number || docRecord.doc_number;
     const bg = idx % 2 === 1 ? '#f0fdf4' : '#ffffff';
     cx = left;
     cols.forEach((w) => {
@@ -452,8 +453,8 @@ export function renderTandaTerimaPage(doc, docRecord, logoPath) {
     doc.fillColor('#0f172a').font('Helvetica').fontSize(8.3);
     doc.text(String(idx + 1), left + 3, y + 5.5, { width: cols[0] - 6, align: 'center' });
     doc.text(formatDateLong(item.date), left + cols[0] + 3, y + 5.5, { width: cols[1] - 6, align: 'center' });
-    doc.text(docRecord.doc_number, left + cols[0] + cols[1] + 3, y + 5.5, { width: cols[2] - 6, align: 'center' });
-    doc.text(docRecord.doc_number, left + cols[0] + cols[1] + cols[2] + 3, y + 5.5, { width: cols[3] - 6, align: 'center' });
+    doc.text(rowDocNo, left + cols[0] + cols[1] + 3, y + 5.5, { width: cols[2] - 6, align: 'center' });
+    doc.text(rowDocNo, left + cols[0] + cols[1] + cols[2] + 3, y + 5.5, { width: cols[3] - 6, align: 'center' });
     doc.text(formatRupiah(item.total_biaya), left + cols[0] + cols[1] + cols[2] + cols[3] + 3, y + 5.5, {
       width: cols[4] - 6,
       align: 'right',
@@ -533,27 +534,66 @@ export function buildTandaTerimaDocumentPdf(docRecord) {
   return renderToBuffer((doc, logoPath) => renderTandaTerimaPage(doc, docRecord, logoPath));
 }
 
+function buildMonthlyTandaTerimaRecapRecord(dailyDocs) {
+  if (!dailyDocs.length) return null;
+  const first = dailyDocs[0];
+  const last = dailyDocs[dailyDocs.length - 1];
+  let totalAmount = 0;
+  let totalCator = 0;
+  const items = dailyDocs.map((d) => {
+    totalAmount += Number(d.total_amount || 0);
+    totalCator += Number(d.total_cator || 0);
+    return {
+      date: d.period_start,
+      doc_number: d.doc_number,
+      total_biaya: Number(d.total_amount || 0),
+    };
+  });
+
+  // Lazy terbilang from existing numeric total
+  return {
+    doc_number: `${first.doc_number} s/d ${last.doc_number}`,
+    handover_date: last.handover_date || last.period_end,
+    period_start: first.period_start,
+    period_end: last.period_end,
+    client_name: first.client_name,
+    handover_signer: first.handover_signer,
+    total_cator: totalCator,
+    total_amount: totalAmount,
+    terbilang: dailyDocs.length === 1 ? first.terbilang : null,
+    items,
+  };
+}
+
 /**
  * Combined Monthly PDF Bundle:
  * - mode = 'invoice': N invoices (1 per date)
  * - mode = 'kwitansi': N kwitansi (1 per date)
- * - mode = 'tanda-terima': N tanda terima (1 per date)
- * - mode = 'paket': Invoice -> Kwitansi -> Tanda Terima for each date in order
+ * - mode = 'tanda-terima': 1 combined Tanda Terima recap listing all dates
+ * - mode = 'paket': All daily Invoices + Kwitansi + 1 combined Tanda Terima recap
  */
-export function buildMonthlyBundlePdf(dailyDocs, mode = 'paket') {
+export function buildMonthlyBundlePdf(dailyDocs, mode = 'paket', terbilangFn = null) {
   return renderToBuffer((doc, logoPath) => {
-    for (const d of dailyDocs) {
-      if (mode === 'invoice') {
-        renderInvoicePage(doc, d, logoPath);
-      } else if (mode === 'kwitansi') {
-        renderKwitansiPage(doc, d);
-      } else if (mode === 'tanda-terima') {
-        renderTandaTerimaPage(doc, d, logoPath);
-      } else {
-        renderInvoicePage(doc, d, logoPath);
-        renderKwitansiPage(doc, d);
-        renderTandaTerimaPage(doc, d, logoPath);
-      }
+    if (mode === 'invoice') {
+      for (const d of dailyDocs) renderInvoicePage(doc, d, logoPath);
+      return;
     }
+    if (mode === 'kwitansi') {
+      for (const d of dailyDocs) renderKwitansiPage(doc, d);
+      return;
+    }
+    const recap = buildMonthlyTandaTerimaRecapRecord(dailyDocs);
+    if (recap && !recap.terbilang && typeof terbilangFn === 'function') {
+      recap.terbilang = terbilangFn(recap.total_amount);
+    }
+    if (mode === 'tanda-terima') {
+      if (recap) renderTandaTerimaPage(doc, recap, logoPath);
+      return;
+    }
+    for (const d of dailyDocs) {
+      renderInvoicePage(doc, d, logoPath);
+      renderKwitansiPage(doc, d);
+    }
+    if (recap) renderTandaTerimaPage(doc, recap, logoPath);
   });
 }
