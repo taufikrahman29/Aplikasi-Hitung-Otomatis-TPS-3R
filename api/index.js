@@ -980,6 +980,13 @@ export default async function handler(req, res) {
       });
     }
 
+    const docDeleteMatch = path.match(/^\/documents\/(\d+)$/);
+    if (docDeleteMatch && req.method === 'DELETE') {
+      const docId = Number(docDeleteMatch[1]);
+      await db.query('DELETE FROM billing_documents WHERE id = ?', [docId]);
+      return sendJson(res, 200, { message: 'Dokumen berhasil dihapus dari riwayat.' });
+    }
+
     const docPdfMatch = path.match(/^\/documents\/(\d+)\/(invoice-pdf|kwitansi-pdf|tanda-terima-pdf)$/);
     if (docPdfMatch && req.method === 'GET') {
       const docId = Number(docPdfMatch[1]);
