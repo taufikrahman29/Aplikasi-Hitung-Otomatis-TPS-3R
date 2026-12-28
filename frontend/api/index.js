@@ -2,6 +2,7 @@ import mysql from 'mysql2/promise';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import PDFDocument from 'pdfkit';
+import { buildInvoiceWorkbookBuffer, terbilangRupiah } from './excelInvoice.js';
 
 const MONTHS_ID = [
   '',
@@ -206,13 +207,34 @@ async function getMonthlyReportData(db, month, year) {
     { week: 4, label: 'Minggu 4', range: `Tgl 22–${lastDay}`, total_penarikan: 0, total_cator: 0, total_biaya: 0 },
   ];
 
+  const dailyMap = new Map();
   for (const trx of trxRows) {
     const day = Number(trx.transport_date.split('-')[2]);
     const idx = Math.min(3, Math.floor((day - 1) / 7));
     weeks[idx].total_penarikan += 1;
     weeks[idx].total_cator += Number(trx.cator_count);
     weeks[idx].total_biaya += Number(trx.total_cost);
+
+    const dateKey = trx.transport_date;
+    if (!dailyMap.has(dateKey)) {
+      dailyMap.set(dateKey, {
+        date: dateKey,
+        waste_name: trx.waste_name || 'Sampah Domestik',
+        transaction_count: 0,
+        total_angkut: 0,
+        unit_price: Number(trx.unit_price),
+        total_biaya: 0,
+      });
+    }
+    const dItem = dailyMap.get(dateKey);
+    dItem.transaction_count += 1;
+    dItem.total_angkut += Number(trx.cator_count);
+    dItem.total_biaya += Number(trx.total_cost);
   }
+
+  const dailyRekap = Array.from(dailyMap.values()).sort((a, b) => a.date.localeCompare(b.date));
+  const settings = await getSettingsMap(db);
+  const currentUnitPrice = Number(settings.unit_price) > 0 ? Number(settings.unit_price) : DEFAULT_UNIT_PRICE;
 
   const agg = aggRows[0] || {};
   return {
@@ -220,10 +242,15 @@ async function getMonthlyReportData(db, month, year) {
     year,
     month_name: MONTHS_ID[month] || '',
     period_label: `${MONTHS_ID[month] || ''} ${year}`,
+    unit_price: currentUnitPrice,
+    total_hari_pengangkutan: dailyRekap.length,
+    total_frekuensi_angkut: Number(agg.total_penarikan || 0),
     total_penarikan: Number(agg.total_penarikan || 0),
     total_cator: Number(agg.total_cator || 0),
     total_biaya: Number(agg.total_biaya || 0),
+    terbilang: terbilangRupiah(Number(agg.total_biaya || 0)),
     weekly_breakdown: weeks,
+    daily_rekap: dailyRekap,
     transactions: trxRows.map((t) => ({
       ...t,
       cator_count: Number(t.cator_count),
@@ -469,19 +496,96 @@ export default async function handler(req, res) {
       const report = await getMonthlyReportData(db, month, year);
       const settings = await getSettingsMap(db);
 
-      const rowsHtml = report.transactions
-        .map(
-          (t, i) =>
-            `<tr><td>${i + 1}</td><td>${formatDateShortId(t.transport_date)}</td><td>${t.invoice_number}</td><td>${t.waste_name}</td><td>${t.cator_count}x Cator</td><td>${t.unit_price}</td><td>${t.total_cost}</td></tr>`
-        )
-        .join('');
-
-      const html = `\uFEFF<html><head><meta charset="UTF-8"><style>table{border-collapse:collapse;font-family:Arial}th,td{border:1px solid #cbd5e1;padding:6px 10px}th{background:#0d3b7a;color:#fff}</style></head><body><table><tr><td colspan="7"><b>${settings.tps_name} — Laporan Bulanan ${report.period_label}</b></td></tr><tr><th>Total Penarikan</th><td>${report.total_penarikan} kali</td><th>Total Cator</th><td>${report.total_cator}x</td><th>Total Biaya</th><td colspan="2">${formatRupiah(report.total_biaya)}</td></tr><tr><th>No</th><th>Tanggal</th><th>No. Invoice</th><th>Nama Limbah</th><th>Jumlah Cator</th><th>Harga Satuan</th><th>Total Biaya</th></tr>${rowsHtml}</table></body></html>`;
+      const xlsxBuf = await buildInvoiceWorkbookBuffer({
+        month,
+        year,
+        transactions: report.transactions,
+        settings,
+      });
 
       res.statusCode = 200;
-      res.setHeader('Content-Type', 'application/vnd.ms-excel; charset=UTF-8');
-      res.setHeader('Content-Disposition', `attachment; filename="Laporan_Bulanan_${report.month_name}_${year}.xls"`);
-      return res.end(html);
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="Invoice_Rekap_${report.month_name}_${year}.xlsx"`);
+      return res.end(xlsxBuf);
+    }
+
+    if (path === '/reports/monthly/invoice-pdf' && req.method === 'GET') {
+      const now = new Date();
+      const month = Number(url.searchParams.get('month') || now.getMonth() + 1);
+      const year = Number(url.searchParams.get('year') || now.getFullYear());
+      const report = await getMonthlyReportData(db, month, year);
+      const settings = await getSettingsMap(db);
+
+      const pdfBuf = await new Promise((resolve) => {
+        const doc = new PDFDocument({ size: 'A4', margin: 40 });
+        const chunks = [];
+        doc.on('data', (c) => chunks.push(c));
+        doc.on('end', () => resolve(Buffer.concat(chunks)));
+
+        doc.fontSize(16).fillColor('#14532d').font('Helvetica-Bold').text(settings.tps_name || 'TPS 3R JEMBARMANAH');
+        doc.fontSize(9.5).fillColor('#166534').font('Helvetica-Oblique').text(settings.tps_tagline || 'Bersih Desa, Sehat Lingkungan');
+        doc.fontSize(9).fillColor('#475569').font('Helvetica').text(settings.tps_address || 'Kp. Jembarmanah, Kec. Cikancung, Kab. Bandung');
+        doc.moveDown(0.5);
+
+        doc.rect(40, doc.y, 515, 32).fill('#14532d');
+        const bY = doc.y;
+        doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(11).text('INVOICE / REKAPITULASI PENGANGKUTAN SAMPAH DOMESTIK', 45, bY + 9, { width: 505, align: 'center' });
+        doc.y = bY + 42;
+
+        doc.fillColor('#1e293b').font('Helvetica-Bold').fontSize(9.5).text('Kepada Yth. PT YIYI JAYA PACKAGING');
+        doc.font('Helvetica').fontSize(9).text(`Cicalengka – Bandung, Jawa Barat   |   Periode Tagihan: ${report.period_label}`);
+        doc.text(`No. Invoice: INV-YJP-${year}${String(month).padStart(2, '0')}-001   |   Tanggal: ${formatDateLongId(new Date().toISOString().slice(0, 10))}`);
+        doc.moveDown(0.8);
+
+        let y = doc.y;
+        doc.rect(40, y, 515, 20).fill('#14532d');
+        doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(8.5);
+        doc.text('TANGGAL', 46, y + 6, { width: 75 });
+        doc.text('NO', 122, y + 6, { width: 25, align: 'center' });
+        doc.text('NAMA BARANG', 152, y + 6, { width: 140 });
+        doc.text('JUMLAH', 295, y + 6, { width: 55, align: 'center' });
+        doc.text('HARGA/CATOR', 355, y + 6, { width: 85, align: 'right' });
+        doc.text('TOTAL', 445, y + 6, { width: 102, align: 'right' });
+        y += 20;
+
+        doc.font('Helvetica').fontSize(8.5).fillColor('#1e293b');
+        report.daily_rekap.forEach((d, idx) => {
+          if (y > 720) {
+            doc.addPage();
+            y = 45;
+          }
+          doc.rect(40, y, 515, 20).stroke('#cbd5e1');
+          doc.text(formatDateShortId(d.date), 46, y + 6, { width: 75 });
+          doc.text(String(idx + 1), 122, y + 6, { width: 25, align: 'center' });
+          doc.text(d.waste_name, 152, y + 6, { width: 140 });
+          doc.text(`${d.total_angkut}`, 295, y + 6, { width: 55, align: 'center' });
+          doc.text(formatRupiah(d.unit_price), 355, y + 6, { width: 85, align: 'right' });
+          doc.font('Helvetica-Bold').text(formatRupiah(d.total_biaya), 445, y + 6, { width: 102, align: 'right' });
+          doc.font('Helvetica');
+          y += 20;
+        });
+
+        doc.rect(40, y, 515, 24).fill('#dcfce7');
+        doc.fillColor('#14532d').font('Helvetica-Bold').fontSize(10);
+        doc.text(`TOTAL KESELURUHAN (${report.total_hari_pengangkutan} Hari / ${report.total_frekuensi_angkut} Kali / ${report.total_cator} Cator)`, 48, y + 7, { width: 380 });
+        doc.text(formatRupiah(report.total_biaya), 430, y + 7, { width: 117, align: 'right' });
+        y += 32;
+
+        doc.fillColor('#14532d').font('Helvetica-BoldOblique').fontSize(9.5).text(`Terbilang: ${report.terbilang}`, 40, y);
+        y += 34;
+
+        doc.fillColor('#1e293b').font('Helvetica-Bold').fontSize(9.5);
+        doc.text('Pihak PT YIYI JAYA PACKAGING', 60, y, { width: 200, align: 'center' });
+        doc.text('Pihak TPS 3R JEMBARMANAH', 330, y, { width: 200, align: 'center' });
+        doc.text('( _______________________ )', 60, y + 48, { width: 200, align: 'center' });
+        doc.text('( _______________________ )', 330, y + 48, { width: 200, align: 'center' });
+        doc.end();
+      });
+
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="Invoice_PT_Yiyi_Jaya_Packaging_${report.month_name}_${year}.pdf"`);
+      return res.end(pdfBuf);
     }
 
     if (path === '/transactions' && req.method === 'GET') {

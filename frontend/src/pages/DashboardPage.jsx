@@ -60,8 +60,11 @@ export default function DashboardPage() {
   }, [month, year, showToast]);
 
   const totalPenarikan = data?.total_penarikan ?? 0;
+  const totalHari = data?.total_hari_pengangkutan ?? 0;
   const totalCator = data?.total_cator ?? 0;
   const totalBiaya = data?.total_biaya ?? 0;
+  const dailyRekap = data?.daily_rekap ?? [];
+  const maxDailyAngkut = Math.max(3, ...dailyRekap.map((d) => d.total_angkut));
   const weekly = data?.weekly_breakdown ?? [
     { week: 1, label: 'Minggu 1', total_cator: 0, total_penarikan: 0 },
     { week: 2, label: 'Minggu 2', total_cator: 0, total_penarikan: 0 },
@@ -185,7 +188,7 @@ export default function DashboardPage() {
                 {loading ? <SkeletonBox className="h-5 w-10 mt-0.5" /> : <CountUpNumber value={totalCator} formatter={(v) => `${v}x`} />}
               </div>
               <p className="text-[10px] text-slate-500">
-                ({loading ? '...' : totalPenarikan} Kali Transaksi)
+                ({loading ? '...' : totalPenarikan} Kali &bull; {loading ? '...' : totalHari} Hari Operasional)
               </p>
             </div>
           </div>
@@ -261,6 +264,30 @@ export default function DashboardPage() {
             </div>
           </div>
         </div>
+
+        {/* Grafik Pengangkutan Harian */}
+        {dailyRekap.length > 0 && (
+          <div className="pt-2 border-t border-slate-100">
+            <p className="text-[11px] font-bold text-slate-600 mb-2">Grafik Pengangkutan Harian</p>
+            <div className="flex items-end gap-1.5 h-20 overflow-x-auto pb-1">
+              {dailyRekap.map((d) => {
+                const hPct = Math.max(18, Math.round((d.total_angkut / maxDailyAngkut) * 100));
+                const dayNum = d.date.slice(8, 10);
+                return (
+                  <div key={d.date} className="flex flex-col items-center justify-end h-full min-w-[26px]">
+                    <span className="text-[9.5px] font-extrabold text-emerald-700 mb-0.5">{d.total_angkut}</span>
+                    <div
+                      className="w-5 rounded-t bg-gradient-to-t from-emerald-600 to-emerald-400"
+                      style={{ height: `${hPct}%` }}
+                      title={`${d.date}: ${d.total_angkut}x Cator (${d.transaction_count} transaksi)`}
+                    />
+                    <span className="text-[9px] font-semibold text-slate-500 mt-0.5">{dayNum}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </motion.div>
 
       {/* Menu Cepat */}
