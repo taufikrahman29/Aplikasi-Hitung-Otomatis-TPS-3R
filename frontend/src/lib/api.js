@@ -1,12 +1,18 @@
 import axios from 'axios';
 
+const isLocalDev =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost');
+
 const rawBaseUrl =
   import.meta.env.VITE_API_URL ||
   import.meta.env.API_URL ||
-  'http://127.0.0.1:8000';
+  (isLocalDev ? 'http://127.0.0.1:8001' : '');
 
 const normalizedBase = rawBaseUrl.replace(/\/+$/, '');
-export const API_BASE_URL = normalizedBase.endsWith('/api')
+export const API_BASE_URL = !normalizedBase
+  ? '/api'
+  : normalizedBase.endsWith('/api')
   ? normalizedBase
   : `${normalizedBase}/api`;
 
