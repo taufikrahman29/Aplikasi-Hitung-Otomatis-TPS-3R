@@ -980,6 +980,18 @@ export default async function handler(req, res) {
       });
     }
 
+    if (path === '/documents' && req.method === 'DELETE') {
+      const isTaufik =
+        authUser.phone === '082214139962' || authUser.email === 'taufik@tps3r.jembarmanah.id';
+      if (!isTaufik) {
+        return sendJson(res, 403, {
+          message: 'Hanya akun Taufik yang diizinkan menghapus semua riwayat dokumen.',
+        });
+      }
+      await db.query('DELETE FROM billing_documents');
+      return sendJson(res, 200, { message: 'Semua riwayat dokumen berhasil dihapus.' });
+    }
+
     const docDeleteMatch = path.match(/^\/documents\/(\d+)$/);
     if (docDeleteMatch && req.method === 'DELETE') {
       const isTaufik =

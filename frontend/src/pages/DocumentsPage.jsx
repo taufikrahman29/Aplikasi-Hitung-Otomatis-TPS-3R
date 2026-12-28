@@ -69,8 +69,8 @@ export default function DocumentsPage() {
   const [search, setSearch] = useState('');
   const [filterDate, setFilterDate] = useState('');
   const [busyPdf, setBusyPdf] = useState('');
-  const [deleteDocTarget, setDeleteDocTarget] = useState(null);
-  const [deletingDoc, setDeletingDoc] = useState(false);
+  const [deleteAllOpen, setDeleteAllOpen] = useState(false);
+  const [deletingAll, setDeletingAll] = useState(false);
 
   const loadDailyPreview = useCallback(() => {
     if (!dailyDate) return;
@@ -230,20 +230,19 @@ export default function DocumentsPage() {
     }
   };
 
-  const handleConfirmDeleteDoc = async () => {
-    if (!deleteDocTarget) return;
-    setDeletingDoc(true);
+  const handleConfirmDeleteAll = async () => {
+    setDeletingAll(true);
     try {
-      await api.delete(`/documents/${deleteDocTarget.id}`);
-      showToast(`Dokumen ${deleteDocTarget.doc_number} berhasil dihapus!`, 'success');
-      setDeleteDocTarget(null);
+      await api.delete('/documents');
+      showToast('Semua riwayat dokumen berhasil dihapus!', 'success');
+      setDeleteAllOpen(false);
       loadDocuments();
       loadMonthlyPreview();
       loadDailyPreview();
-    } catch {
-      showToast('Gagal menghapus dokumen.', 'error');
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Gagal menghapus semua dokumen.', 'error');
     } finally {
-      setDeletingDoc(false);
+      setDeletingAll(false);
     }
   };
 
@@ -622,21 +621,33 @@ export default function DocumentsPage() {
 
       {/* SECTION D: RIWAYAT DOKUMEN */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <h3 className="text-xs font-extrabold text-slate-800">Riwayat Dokumen Tersimpan</h3>
-          {(search || filterDate) && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearch('');
-                setFilterDate('');
-              }}
-              className="btn-interactive inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-700 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-              <span>Reset Filter</span>
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            {(search || filterDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('');
+                  setFilterDate('');
+                }}
+                className="btn-interactive inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Reset</span>
+              </button>
+            )}
+            {isTaufik && docs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setDeleteAllOpen(true)}
+                className="btn-interactive inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 text-[11px] font-bold cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Hapus Semua</span>
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -684,26 +695,13 @@ export default function DocumentsPage() {
                         : `Periode: ${formatDateShort(d.period_start)} – ${formatDateShort(d.period_end)}`}
                     </p>
                   </div>
-                  <div className="flex items-start gap-2 shrink-0">
-                    <div className="text-right">
-                      <span className="inline-block bg-emerald-100 text-emerald-800 text-xs font-extrabold px-2.5 py-1 rounded-lg">
-                        {formatRupiah(d.total_amount)}
-                      </span>
-                      <p className="text-[10px] text-slate-500 mt-1">
-                        {d.total_days} Hari &bull; {d.total_cator} Cator
-                      </p>
-                    </div>
-                    {isTaufik && (
-                      <button
-                        type="button"
-                        onClick={() => setDeleteDocTarget(d)}
-                        title="Hapus Dokumen"
-                        className="btn-interactive inline-flex items-center gap-1 px-2 py-1 rounded-lg text-red-600 bg-red-50 hover:bg-red-100 border border-red-100 text-[10.5px] font-bold cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Hapus</span>
-                      </button>
-                    )}
+                  <div className="text-right shrink-0">
+                    <span className="inline-block bg-emerald-100 text-emerald-800 text-xs font-extrabold px-2.5 py-1 rounded-lg">
+                      {formatRupiah(d.total_amount)}
+                    </span>
+                    <p className="text-[10px] text-slate-500 mt-1">
+                      {d.total_days} Hari &bull; {d.total_cator} Cator
+                    </p>
                   </div>
                 </div>
 
@@ -742,9 +740,9 @@ export default function DocumentsPage() {
         )}
       </div>
 
-      {/* Modal Konfirmasi Hapus Dokumen */}
+      {/* Modal Konfirmasi Hapus Semua Dokumen */}
       <AnimatePresence>
-        {deleteDocTarget && (
+        {deleteAllOpen && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -761,26 +759,26 @@ export default function DocumentsPage() {
               <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto">
                 <AlertTriangle className="w-6 h-6" />
               </div>
-              <h3 className="text-sm font-extrabold text-slate-800">Hapus Riwayat Dokumen?</h3>
+              <h3 className="text-sm font-extrabold text-slate-800">Hapus Semua Riwayat Dokumen?</h3>
               <p className="text-xs text-slate-500">
-                Dokumen <strong>{deleteDocTarget.doc_number}</strong> akan dihapus dari riwayat. Data transaksi pengangkutan tetap aman.
+                Seluruh <strong>{docs.length} dokumen</strong> di riwayat akan dihapus. Data transaksi pengangkutan tetap aman dan tidak ikut terhapus.
               </p>
               <div className="flex gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => setDeleteDocTarget(null)}
+                  onClick={() => setDeleteAllOpen(false)}
                   className="btn-interactive flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="button"
-                  disabled={deletingDoc}
-                  onClick={handleConfirmDeleteDoc}
+                  disabled={deletingAll}
+                  onClick={handleConfirmDeleteAll}
                   className="btn-interactive flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  {deletingDoc && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{deletingDoc ? 'Menghapus...' : 'Ya, Hapus'}</span>
+                  {deletingAll && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{deletingAll ? 'Menghapus...' : 'Ya, Hapus Semua'}</span>
                 </button>
               </div>
             </motion.div>
