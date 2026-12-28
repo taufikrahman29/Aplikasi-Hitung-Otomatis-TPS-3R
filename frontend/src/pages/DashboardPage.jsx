@@ -314,11 +314,11 @@ export default function DashboardPage() {
 
           <button
             type="button"
-            onClick={() => navigate('/riwayat')}
+            onClick={() => navigate('/dokumen')}
             className="btn-interactive flex flex-col items-center gap-1.5 p-2.5 rounded-2xl bg-[#f3ebff] hover:bg-purple-100 text-purple-700 cursor-pointer"
           >
             <Printer className="w-6 h-6" />
-            <span className="text-[10.5px] font-bold text-center leading-tight">Cetak Invoice</span>
+            <span className="text-[10.5px] font-bold text-center leading-tight">Dokumen &amp; Invoice</span>
           </button>
 
           <button

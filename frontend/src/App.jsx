@@ -8,6 +8,7 @@ import DashboardPage from './pages/DashboardPage';
 import InputTransactionPage from './pages/InputTransactionPage';
 import HistoryPage from './pages/HistoryPage';
 import MonthlyReportPage from './pages/MonthlyReportPage';
+import DocumentsPage from './pages/DocumentsPage';
 import SettingsPage from './pages/SettingsPage';
 import AboutPage from './pages/AboutPage';
 
@@ -38,6 +39,7 @@ export default function App() {
               <Route path="input" element={<InputTransactionPage />} />
               <Route path="riwayat" element={<HistoryPage />} />
               <Route path="laporan" element={<MonthlyReportPage />} />
+              <Route path="dokumen" element={<DocumentsPage />} />
               <Route path="pengaturan" element={<SettingsPage />} />
               <Route path="tentang" element={<AboutPage />} />
             </Route>

@@ -16,4 +16,5 @@ backend/database/database.sqlite
 *.log
 .DS_Store
 Thumbs.db
+backups/
 

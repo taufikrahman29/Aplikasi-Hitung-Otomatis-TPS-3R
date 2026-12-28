@@ -383,3 +383,4 @@ export async function buildInvoiceWorkbookBuffer({
 
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
+

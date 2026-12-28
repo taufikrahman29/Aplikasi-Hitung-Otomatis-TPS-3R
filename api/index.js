@@ -3,6 +3,11 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import PDFDocument from 'pdfkit';
 import { buildInvoiceWorkbookBuffer, terbilangRupiah } from './excelInvoice.js';
+import {
+  buildInvoiceDocumentPdf,
+  buildKwitansiDocumentPdf,
+  buildTandaTerimaDocumentPdf,
+} from './pdfDocuments.js';
 
 const MONTHS_ID = [
   '',
@@ -78,6 +83,33 @@ async function ensureSchema() {
       value TEXT NULL,
       created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )
+  `);
+
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS billing_documents (
+      id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      doc_number VARCHAR(100) NOT NULL UNIQUE,
+      invoice_date DATE NOT NULL,
+      handover_date DATE NOT NULL,
+      period_start DATE NOT NULL,
+      period_end DATE NOT NULL,
+      client_name VARCHAR(255) NOT NULL DEFAULT 'PT YIYI JAYA PACKAGING',
+      client_address VARCHAR(500) NOT NULL DEFAULT 'Cicalengka – Bandung, Jawa Barat',
+      signer_name VARCHAR(255) NOT NULL DEFAULT 'M. Yakub',
+      handover_signer VARCHAR(255) NOT NULL DEFAULT 'Taufik',
+      total_days INT UNSIGNED NOT NULL DEFAULT 0,
+      total_frequency INT UNSIGNED NOT NULL DEFAULT 0,
+      total_cator INT UNSIGNED NOT NULL DEFAULT 0,
+      unit_price BIGINT UNSIGNED NOT NULL DEFAULT 300000,
+      total_amount BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      terbilang TEXT NULL,
+      items_json LONGTEXT NULL,
+      created_by BIGINT UNSIGNED NULL,
+      created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX idx_period (period_start, period_end),
+      INDEX idx_invoice_date (invoice_date)
     )
   `);
 
@@ -257,6 +289,62 @@ async function getMonthlyReportData(db, month, year) {
       unit_price: Number(t.unit_price),
       total_cost: Number(t.total_cost),
     })),
+  };
+}
+
+const ROMAN_MONTHS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+
+async function getPeriodSummary(db, periodStart, periodEnd) {
+  const [trxRows] = await db.query(
+    `SELECT id, invoice_number, DATE_FORMAT(transport_date, '%Y-%m-%d') as transport_date,
+            waste_name, cator_count, unit_price, total_cost
+     FROM transactions
+     WHERE transport_date BETWEEN ? AND ?
+     ORDER BY transport_date ASC, id ASC`,
+    [periodStart, periodEnd]
+  );
+
+  const dailyMap = new Map();
+  let totalCator = 0;
+  let totalAmount = 0;
+
+  for (const t of trxRows) {
+    const key = t.transport_date;
+    const cator = Number(t.cator_count);
+    const cost = Number(t.total_cost);
+    totalCator += cator;
+    totalAmount += cost;
+
+    if (!dailyMap.has(key)) {
+      dailyMap.set(key, {
+        date: key,
+        waste_name: t.waste_name || 'Sampah Domestik',
+        transaction_count: 0,
+        total_angkut: 0,
+        unit_price: Number(t.unit_price),
+        total_biaya: 0,
+      });
+    }
+    const d = dailyMap.get(key);
+    d.transaction_count += 1;
+    d.total_angkut += cator;
+    d.total_biaya += cost;
+  }
+
+  const items = Array.from(dailyMap.values()).sort((a, b) => a.date.localeCompare(b.date));
+  const settings = await getSettingsMap(db);
+  const unitPrice = Number(settings.unit_price) > 0 ? Number(settings.unit_price) : DEFAULT_UNIT_PRICE;
+
+  return {
+    period_start: periodStart,
+    period_end: periodEnd,
+    total_days: items.length,
+    total_frequency: trxRows.length,
+    total_cator: totalCator,
+    unit_price: unitPrice,
+    total_amount: totalAmount,
+    terbilang: terbilangRupiah(totalAmount),
+    items,
   };
 }
 
@@ -738,6 +826,206 @@ export default async function handler(req, res) {
         }
       }
       return sendJson(res, 200, { message: 'Pengaturan berhasil disimpan.', data: await getSettingsMap(db) });
+    }
+
+    // ==================== BILLING DOCUMENTS (INVOICE + KWITANSI + TANDA TERIMA) ====================
+    if (path === '/documents/preview' && req.method === 'GET') {
+      const periodStart = formatDateYmd(url.searchParams.get('period_start'));
+      const periodEnd = formatDateYmd(url.searchParams.get('period_end'));
+      if (!periodStart || !periodEnd) {
+        return sendJson(res, 422, { message: 'Periode awal dan akhir wajib diisi.' });
+      }
+      const summary = await getPeriodSummary(db, periodStart, periodEnd);
+      return sendJson(res, 200, summary);
+    }
+
+    if (path === '/documents' && req.method === 'GET') {
+      const search = (url.searchParams.get('search') || '').trim();
+      const month = Number(url.searchParams.get('month') || 0);
+      const year = Number(url.searchParams.get('year') || 0);
+      const dateFilter = formatDateYmd(url.searchParams.get('date'));
+
+      const clauses = [];
+      const params = [];
+      if (search) {
+        clauses.push('(doc_number LIKE ? OR client_name LIKE ?)');
+        params.push(`%${search}%`, `%${search}%`);
+      }
+      if (month > 0 && year > 0) {
+        clauses.push('YEAR(invoice_date) = ? AND MONTH(invoice_date) = ?');
+        params.push(year, month);
+      }
+      if (dateFilter) {
+        clauses.push('invoice_date = ?');
+        params.push(dateFilter);
+      }
+      const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+      const [rows] = await db.query(
+        `SELECT id, doc_number,
+                DATE_FORMAT(invoice_date, '%Y-%m-%d') as invoice_date,
+                DATE_FORMAT(handover_date, '%Y-%m-%d') as handover_date,
+                DATE_FORMAT(period_start, '%Y-%m-%d') as period_start,
+                DATE_FORMAT(period_end, '%Y-%m-%d') as period_end,
+                client_name, client_address, signer_name, handover_signer,
+                total_days, total_frequency, total_cator, unit_price, total_amount, terbilang, items_json, created_at
+         FROM billing_documents ${where}
+         ORDER BY id DESC`,
+        params
+      );
+
+      return sendJson(res, 200, {
+        data: rows.map((r) => ({
+          ...r,
+          total_days: Number(r.total_days),
+          total_frequency: Number(r.total_frequency),
+          total_cator: Number(r.total_cator),
+          unit_price: Number(r.unit_price),
+          total_amount: Number(r.total_amount),
+          items: r.items_json ? JSON.parse(r.items_json) : [],
+        })),
+      });
+    }
+
+    if (path === '/documents' && req.method === 'POST') {
+      const body = await readBody(req);
+      const periodStart = formatDateYmd(body.period_start);
+      const periodEnd = formatDateYmd(body.period_end);
+      const invoiceDate = formatDateYmd(body.invoice_date) || periodEnd;
+      const handoverDate = formatDateYmd(body.handover_date) || invoiceDate;
+      const clientName = String(body.client_name || 'PT YIYI JAYA PACKAGING').trim();
+      const clientAddress = String(body.client_address || 'Cicalengka – Bandung, Jawa Barat').trim();
+      const signerName = String(body.signer_name || 'M. Yakub').trim();
+      const handoverSigner = String(body.handover_signer || 'Taufik').trim();
+
+      if (!periodStart || !periodEnd) {
+        return sendJson(res, 422, { message: 'Periode awal dan akhir wajib diisi.' });
+      }
+
+      const summary = await getPeriodSummary(db, periodStart, periodEnd);
+      if (summary.total_frequency === 0) {
+        return sendJson(res, 422, { message: 'Tidak ada transaksi pengangkutan pada periode tersebut.' });
+      }
+
+      const [invY, invM] = invoiceDate.split('-').map(Number);
+      const romanMonth = ROMAN_MONTHS[invM] || 'XII';
+      const prefix = `INV/TPS3R-JM/${romanMonth}/${invY}/`;
+
+      const conn = await db.getConnection();
+      let createdDoc;
+      try {
+        await conn.beginTransaction();
+        const [latest] = await conn.query(
+          'SELECT doc_number FROM billing_documents WHERE doc_number LIKE ? ORDER BY doc_number DESC LIMIT 1 FOR UPDATE',
+          [`${prefix}%`]
+        );
+        let nextSeq = 1;
+        if (latest.length > 0) {
+          const lastSeq = Number(latest[0].doc_number.split('/').pop());
+          if (!Number.isNaN(lastSeq)) nextSeq = lastSeq + 1;
+        }
+        const docNumber = `${prefix}${String(nextSeq).padStart(3, '0')}`;
+
+        const [ins] = await conn.query(
+          `INSERT INTO billing_documents
+           (doc_number, invoice_date, handover_date, period_start, period_end,
+            client_name, client_address, signer_name, handover_signer,
+            total_days, total_frequency, total_cator, unit_price, total_amount, terbilang, items_json, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            docNumber,
+            invoiceDate,
+            handoverDate,
+            periodStart,
+            periodEnd,
+            clientName,
+            clientAddress,
+            signerName,
+            handoverSigner,
+            summary.total_days,
+            summary.total_frequency,
+            summary.total_cator,
+            summary.unit_price,
+            summary.total_amount,
+            summary.terbilang,
+            JSON.stringify(summary.items),
+            authUser.id,
+          ]
+        );
+        await conn.commit();
+
+        createdDoc = {
+          id: ins.insertId,
+          doc_number: docNumber,
+          invoice_date: invoiceDate,
+          handover_date: handoverDate,
+          period_start: periodStart,
+          period_end: periodEnd,
+          client_name: clientName,
+          client_address: clientAddress,
+          signer_name: signerName,
+          handover_signer: handoverSigner,
+          ...summary,
+        };
+      } catch (txErr) {
+        await conn.rollback();
+        throw txErr;
+      } finally {
+        conn.release();
+      }
+
+      return sendJson(res, 201, {
+        message: `Dokumen ${createdDoc.doc_number} berhasil dibuat (Invoice, Kwitansi & Tanda Terima tersinkronisasi).`,
+        data: createdDoc,
+      });
+    }
+
+    const docPdfMatch = path.match(/^\/documents\/(\d+)\/(invoice-pdf|kwitansi-pdf|tanda-terima-pdf)$/);
+    if (docPdfMatch && req.method === 'GET') {
+      const docId = Number(docPdfMatch[1]);
+      const pdfType = docPdfMatch[2];
+      const [rows] = await db.query(
+        `SELECT id, doc_number,
+                DATE_FORMAT(invoice_date, '%Y-%m-%d') as invoice_date,
+                DATE_FORMAT(handover_date, '%Y-%m-%d') as handover_date,
+                DATE_FORMAT(period_start, '%Y-%m-%d') as period_start,
+                DATE_FORMAT(period_end, '%Y-%m-%d') as period_end,
+                client_name, client_address, signer_name, handover_signer,
+                total_days, total_frequency, total_cator, unit_price, total_amount, terbilang, items_json
+         FROM billing_documents WHERE id = ? LIMIT 1`,
+        [docId]
+      );
+      if (!rows.length) {
+        return sendJson(res, 404, { message: 'Dokumen tidak ditemukan.' });
+      }
+      const r = rows[0];
+      const docRecord = {
+        ...r,
+        total_days: Number(r.total_days),
+        total_frequency: Number(r.total_frequency),
+        total_cator: Number(r.total_cator),
+        unit_price: Number(r.unit_price),
+        total_amount: Number(r.total_amount),
+        items: r.items_json ? JSON.parse(r.items_json) : [],
+      };
+
+      const safeNo = docRecord.doc_number.replaceAll('/', '-');
+      let buf;
+      let filename;
+      if (pdfType === 'invoice-pdf') {
+        buf = await buildInvoiceDocumentPdf(docRecord);
+        filename = `Invoice_${safeNo}.pdf`;
+      } else if (pdfType === 'kwitansi-pdf') {
+        buf = await buildKwitansiDocumentPdf(docRecord);
+        filename = `Kwitansi_${safeNo}.pdf`;
+      } else {
+        buf = await buildTandaTerimaDocumentPdf(docRecord);
+        filename = `TandaTerima_${safeNo}.pdf`;
+      }
+
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      return res.end(buf);
     }
 
     return sendJson(res, 404, { message: 'Endpoint tidak ditemukan.' });

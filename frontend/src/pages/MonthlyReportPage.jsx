@@ -120,12 +120,22 @@ export default function MonthlyReportPage() {
           <h2 className="text-base font-extrabold text-slate-800">Rekap &amp; Laporan Bulanan</h2>
           <p className="text-[11px] text-slate-500">TPS 3R Jembarmanah &ndash; PT Yiyi Jaya Packaging</p>
         </div>
-        <MonthYearFilter
-          month={month}
-          year={year}
-          onMonthChange={setMonth}
-          onYearChange={setYear}
-        />
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => navigate('/dokumen')}
+            className="btn-interactive inline-flex items-center gap-1 bg-[#14532d] hover:bg-[#0f3f22] text-white text-[11px] font-bold px-2.5 py-1.5 rounded-xl cursor-pointer"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span>Dokumen Resmi</span>
+          </button>
+          <MonthYearFilter
+            month={month}
+            year={year}
+            onMonthChange={setMonth}
+            onYearChange={setYear}
+          />
+        </div>
       </div>
 
       {/* Export Actions */}
