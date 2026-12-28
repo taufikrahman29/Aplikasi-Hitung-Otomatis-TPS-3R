@@ -10,17 +10,32 @@ import {
   CheckCircle2,
   Printer,
   FolderOpen,
+  Layers,
 } from 'lucide-react';
 import api, { downloadAuthenticatedFile } from '../lib/api';
-import { formatDateShort, formatRupiah } from '../lib/format';
+import { formatDateShort, formatRupiah, getMonthLabel } from '../lib/format';
 import { useToast } from '../components/ToastContext';
+import MonthYearFilter from '../components/MonthYearFilter';
 import { CatorLoadingState, EmptyCatorState } from '../components/Skeleton';
 
 export default function DocumentsPage() {
   const { showToast } = useToast();
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
   const firstOfMonth = `${today.slice(0, 7)}-01`;
 
+  // Section 1: Cetak Dokumen Harian
+  const [dailyDate, setDailyDate] = useState(today);
+  const [dailyPreview, setDailyPreview] = useState(null);
+  const [dailyLoading, setDailyLoading] = useState(false);
+
+  // Section 2: Cetak Gabungan Akhir Bulan
+  const [bundleMonth, setBundleMonth] = useState(now.getMonth() + 1);
+  const [bundleYear, setBundleYear] = useState(now.getFullYear());
+  const [monthlyPreview, setMonthlyPreview] = useState(null);
+  const [monthlyLoading, setMonthlyLoading] = useState(false);
+
+  // Section 3: Buat Tagihan Periode (Manual Range)
   const [periodStart, setPeriodStart] = useState(firstOfMonth);
   const [periodEnd, setPeriodEnd] = useState(today);
   const [invoiceDate, setInvoiceDate] = useState(today);
@@ -40,6 +55,25 @@ export default function DocumentsPage() {
   const [search, setSearch] = useState('');
   const [filterDate, setFilterDate] = useState('');
   const [busyPdf, setBusyPdf] = useState('');
+
+  const loadDailyPreview = useCallback(() => {
+    if (!dailyDate) return;
+    setDailyLoading(true);
+    api
+      .get(`/documents/daily-preview?date=${dailyDate}`)
+      .then((res) => setDailyPreview(res.data))
+      .catch(() => setDailyPreview(null))
+      .finally(() => setDailyLoading(false));
+  }, [dailyDate]);
+
+  const loadMonthlyPreview = useCallback(() => {
+    setMonthlyLoading(true);
+    api
+      .get(`/documents/monthly-preview?month=${bundleMonth}&year=${bundleYear}`)
+      .then((res) => setMonthlyPreview(res.data))
+      .catch(() => setMonthlyPreview(null))
+      .finally(() => setMonthlyLoading(false));
+  }, [bundleMonth, bundleYear]);
 
   const loadPreview = useCallback(() => {
     if (!periodStart || !periodEnd) return;
@@ -64,12 +98,78 @@ export default function DocumentsPage() {
   }, [search, filterDate, showToast]);
 
   useEffect(() => {
+    loadDailyPreview();
+  }, [loadDailyPreview]);
+
+  useEffect(() => {
+    loadMonthlyPreview();
+  }, [loadMonthlyPreview]);
+
+  useEffect(() => {
     loadPreview();
   }, [loadPreview]);
 
   useEffect(() => {
     loadDocuments();
   }, [loadDocuments]);
+
+  const handleDailyPrint = async (type) => {
+    const key = `daily-${type}`;
+    setBusyPdf(key);
+    const labelMap = {
+      invoice: `Invoice_Harian_${dailyDate}.pdf`,
+      kwitansi: `Kwitansi_Harian_${dailyDate}.pdf`,
+      'tanda-terima': `TandaTerima_Harian_${dailyDate}.pdf`,
+    };
+    try {
+      const qs = new URLSearchParams({
+        date: dailyDate,
+        type,
+        client_name: clientName,
+        signer_name: signerName,
+        handover_signer: handoverSigner,
+      });
+      await downloadAuthenticatedFile(`/documents/daily-print?${qs.toString()}`, labelMap[type]);
+      showToast(`${labelMap[type]} berhasil dibuat!`, 'success');
+      loadDailyPreview();
+      loadMonthlyPreview();
+      loadDocuments();
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Tidak ada transaksi pada tanggal tersebut.', 'error');
+    } finally {
+      setBusyPdf('');
+    }
+  };
+
+  const handleMonthlyBundle = async (type) => {
+    const key = `bundle-${type}`;
+    setBusyPdf(key);
+    const mName = getMonthLabel(bundleMonth);
+    const labelMap = {
+      invoice: `Invoice_Bulanan_${mName}_${bundleYear}.pdf`,
+      kwitansi: `Kwitansi_Bulanan_${mName}_${bundleYear}.pdf`,
+      'tanda-terima': `TandaTerima_Bulanan_${mName}_${bundleYear}.pdf`,
+      paket: `Paket_Dokumen_Bulanan_${mName}_${bundleYear}.pdf`,
+    };
+    try {
+      const qs = new URLSearchParams({
+        month: bundleMonth,
+        year: bundleYear,
+        type,
+        client_name: clientName,
+        signer_name: signerName,
+        handover_signer: handoverSigner,
+      });
+      await downloadAuthenticatedFile(`/documents/monthly-bundle?${qs.toString()}`, labelMap[type]);
+      showToast(`${labelMap[type]} berhasil diunduh!`, 'success');
+      loadMonthlyPreview();
+      loadDocuments();
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Gagal membuat PDF bulanan.', 'error');
+    } finally {
+      setBusyPdf('');
+    }
+  };
 
   const handleCreateDocument = async (e) => {
     e.preventDefault();
@@ -120,21 +220,205 @@ export default function DocumentsPage() {
         <FolderOpen className="w-5 h-5 text-[#14532d]" />
         <div>
           <h2 className="text-base font-extrabold text-slate-800">
-            Dokumen Resmi (Invoice, Kwitansi &amp; Tanda Terima)
+            Cetak Dokumen Harian &amp; Gabungan Bulanan
           </h2>
           <p className="text-[11px] text-slate-500">
-            1 Nomor Surat tersinkronisasi untuk ketiga dokumen PDF
+            1 Nomor Surat per tanggal &bull; Invoice, Kwitansi &amp; Tanda Terima
           </p>
         </div>
       </div>
 
-      {/* Form Buat Tagihan Terintegrasi */}
+      {/* SECTION A: CETAK DOKUMEN PER TANGGAL (HARIAN) */}
+      <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-3">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+          <h3 className="text-xs font-extrabold text-[#14532d]">1. Cetak Dokumen Per Tanggal (Harian)</h3>
+          {dailyLoading && <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-700" />}
+        </div>
+
+        <div>
+          <label className="block text-[11px] font-bold text-slate-600 mb-1">Pilih Tanggal Pengangkutan</label>
+          <input
+            type="date"
+            value={dailyDate}
+            onChange={(e) => setDailyDate(e.target.value)}
+            className="w-full px-3 py-2 text-xs font-semibold border border-slate-200 rounded-xl"
+          />
+        </div>
+
+        <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 text-xs space-y-1">
+          {dailyPreview && dailyPreview.total_frequency > 0 ? (
+            <>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Nomor Dokumen</span>
+                <span className="font-extrabold text-[#14532d]">
+                  {dailyPreview.doc_number || 'Otomatis dibuat saat cetak'}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Total Pengangkutan</span>
+                <span className="font-bold text-slate-800">
+                  {dailyPreview.total_cator}x Cator ({formatRupiah(dailyPreview.total_amount)})
+                </span>
+              </div>
+            </>
+          ) : (
+            <p className="text-[11px] text-slate-500 text-center">
+              Belum ada transaksi pada tanggal {formatDateShort(dailyDate)}.
+            </p>
+          )}
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            disabled={!dailyPreview || dailyPreview.total_frequency === 0 || busyPdf === 'daily-invoice'}
+            onClick={() => handleDailyPrint('invoice')}
+            className="btn-interactive flex items-center justify-center gap-1 bg-[#14532d] disabled:opacity-45 text-white text-[10.5px] font-bold py-2 px-1.5 rounded-xl cursor-pointer"
+          >
+            {busyPdf === 'daily-invoice' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
+            <span>Invoice Harian</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!dailyPreview || dailyPreview.total_frequency === 0 || busyPdf === 'daily-kwitansi'}
+            onClick={() => handleDailyPrint('kwitansi')}
+            className="btn-interactive flex items-center justify-center gap-1 bg-[#0b4f8c] disabled:opacity-45 text-white text-[10.5px] font-bold py-2 px-1.5 rounded-xl cursor-pointer"
+          >
+            {busyPdf === 'daily-kwitansi' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Receipt className="w-3.5 h-3.5" />}
+            <span>Kwitansi Harian</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!dailyPreview || dailyPreview.total_frequency === 0 || busyPdf === 'daily-tanda-terima'}
+            onClick={() => handleDailyPrint('tanda-terima')}
+            className="btn-interactive flex items-center justify-center gap-1 bg-emerald-700 disabled:opacity-45 text-white text-[10.5px] font-bold py-2 px-1.5 rounded-xl cursor-pointer"
+          >
+            {busyPdf === 'daily-tanda-terima' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ClipboardCheck className="w-3.5 h-3.5" />}
+            <span>Tanda Terima</span>
+          </button>
+        </div>
+      </div>
+
+      {/* SECTION B: CETAK GABUNGAN AKHIR BULAN */}
+      <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+          <div className="flex items-center gap-1.5">
+            <Layers className="w-4 h-4 text-[#0d3e80]" />
+            <h3 className="text-xs font-extrabold text-[#0d3e80]">2. Cetak Gabungan Akhir Bulan (PDF)</h3>
+          </div>
+          <MonthYearFilter
+            month={bundleMonth}
+            year={bundleYear}
+            onMonthChange={setBundleMonth}
+            onYearChange={setBundleYear}
+          />
+        </div>
+
+        {/* Rekapitulasi Akhir Bulan */}
+        <div className="bg-blue-50/70 border border-blue-100 rounded-xl p-3 space-y-2 text-xs">
+          <div className="flex items-center justify-between">
+            <span className="font-extrabold text-[#0d3e80]">
+              Pratinjau &amp; Rekapitulasi {getMonthLabel(bundleMonth)} {bundleYear}
+            </span>
+            {monthlyLoading ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0d3e80]" />
+            ) : (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                {monthlyPreview?.kelengkapan || '-'}
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="bg-white rounded-lg p-2 border border-blue-100">
+              <div className="text-[10px] text-slate-500">Tanggal</div>
+              <div className="font-extrabold text-slate-800">{monthlyPreview?.total_tanggal ?? 0} Hari</div>
+            </div>
+            <div className="bg-white rounded-lg p-2 border border-blue-100">
+              <div className="text-[10px] text-slate-500">Total Angkut</div>
+              <div className="font-extrabold text-slate-800">{monthlyPreview?.total_pengangkutan ?? 0} Cator</div>
+            </div>
+            <div className="bg-white rounded-lg p-2 border border-blue-100">
+              <div className="text-[10px] text-slate-500">Total Nominal</div>
+              <div className="font-extrabold text-emerald-700">{formatRupiah(monthlyPreview?.total_nominal ?? 0)}</div>
+            </div>
+          </div>
+
+          {monthlyPreview && monthlyPreview.total_tanggal > 0 && (
+            <div className="text-[10.5px] text-slate-600 space-y-1 pt-1">
+              <p className="font-semibold">
+                Jumlah Dokumen: {monthlyPreview.jumlah_invoice} Invoice &bull; {monthlyPreview.jumlah_kwitansi} Kwitansi &bull; {monthlyPreview.jumlah_tanda_terima} Tanda Terima
+                (Total Paket: {monthlyPreview.total_tanggal * 3} dokumen)
+              </p>
+              <div className="max-h-24 overflow-y-auto bg-white rounded-lg p-2 border border-blue-100 divide-y divide-slate-100">
+                {monthlyPreview.dates.map((d) => (
+                  <div key={d.date} className="py-1 flex justify-between text-[10px]">
+                    <span className="font-semibold text-slate-700">{formatDateShort(d.date)}</span>
+                    <span className="text-slate-500">{d.doc_number || 'Auto-assign'}</span>
+                    <span className="font-bold text-emerald-700">{d.total_angkut}x ({formatRupiah(d.total_biaya)})</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            disabled={!monthlyPreview || monthlyPreview.total_tanggal === 0 || busyPdf === 'bundle-invoice'}
+            onClick={() => handleMonthlyBundle('invoice')}
+            className="btn-interactive flex items-center justify-center gap-1 bg-[#14532d] disabled:opacity-45 text-white text-[10px] font-bold py-2 px-1.5 rounded-xl cursor-pointer"
+          >
+            {busyPdf === 'bundle-invoice' ? <Loader2 className="w-3 h-3 animate-spin" /> : <FileText className="w-3 h-3" />}
+            <span>Semua Invoice</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!monthlyPreview || monthlyPreview.total_tanggal === 0 || busyPdf === 'bundle-kwitansi'}
+            onClick={() => handleMonthlyBundle('kwitansi')}
+            className="btn-interactive flex items-center justify-center gap-1 bg-[#0b4f8c] disabled:opacity-45 text-white text-[10px] font-bold py-2 px-1.5 rounded-xl cursor-pointer"
+          >
+            {busyPdf === 'bundle-kwitansi' ? <Loader2 className="w-3 h-3 animate-spin" /> : <Receipt className="w-3 h-3" />}
+            <span>Semua Kwitansi</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!monthlyPreview || monthlyPreview.total_tanggal === 0 || busyPdf === 'bundle-tanda-terima'}
+            onClick={() => handleMonthlyBundle('tanda-terima')}
+            className="btn-interactive flex items-center justify-center gap-1 bg-emerald-700 disabled:opacity-45 text-white text-[10px] font-bold py-2 px-1.5 rounded-xl cursor-pointer"
+          >
+            {busyPdf === 'bundle-tanda-terima' ? <Loader2 className="w-3 h-3 animate-spin" /> : <ClipboardCheck className="w-3 h-3" />}
+            <span>Semua Tanda Terima</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          disabled={!monthlyPreview || monthlyPreview.total_tanggal === 0 || busyPdf === 'bundle-paket'}
+          onClick={() => handleMonthlyBundle('paket')}
+          className="btn-interactive w-full flex items-center justify-center gap-2 bg-gradient-to-r from-[#14532d] to-[#0b4f8c] disabled:opacity-45 text-white text-xs font-extrabold py-2.5 rounded-xl shadow-sm cursor-pointer"
+        >
+          {busyPdf === 'bundle-paket' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Layers className="w-4 h-4" />}
+          <span>
+            {busyPdf === 'bundle-paket'
+              ? 'Menggabungkan Paket PDF...'
+              : `Cetak Paket Dokumen Bulanan (${(monthlyPreview?.total_tanggal ?? 0) * 3} Dokumen)`}
+          </span>
+        </button>
+      </div>
+
+      {/* SECTION C: BUAT TAGIHAN PERIODE */}
       <form
         onSubmit={handleCreateDocument}
         className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-3"
       >
         <h3 className="text-xs font-extrabold text-[#14532d] border-b border-slate-100 pb-2">
-          Buat Tagihan &amp; Sinkronkan Nomor Surat
+          3. Buat Tagihan Periode (Gabungan Rentang Tanggal)
         </h3>
 
         <div className="grid grid-cols-2 gap-2.5">
@@ -223,10 +507,9 @@ export default function DocumentsPage() {
           </div>
         </div>
 
-        {/* Live Preview Data Periode */}
         <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-3 text-xs space-y-1">
           <div className="flex justify-between font-bold text-[#14532d]">
-            <span>Preview Data Database ({formatDateShort(periodStart)} &ndash; {formatDateShort(periodEnd)})</span>
+            <span>Preview Periode ({formatDateShort(periodStart)} &ndash; {formatDateShort(periodEnd)})</span>
             {previewLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           </div>
           {preview ? (
@@ -260,10 +543,9 @@ export default function DocumentsPage() {
           className="btn-interactive w-full flex items-center justify-center gap-2 bg-[#14532d] hover:bg-[#0f3f22] disabled:opacity-50 text-white text-xs font-bold py-2.5 rounded-xl shadow-xs cursor-pointer"
         >
           {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-          <span>{creating ? 'Membuat Nomor Surat...' : 'Buat Tagihan & Sinkronkan Nomor Surat'}</span>
+          <span>{creating ? 'Membuat Nomor Surat...' : 'Buat Tagihan Periode & Sinkronkan Nomor'}</span>
         </button>
 
-        {/* Quick 3-PDF Print Bar after creating */}
         <AnimatePresence>
           {createdDoc && (
             <motion.div
@@ -305,9 +587,9 @@ export default function DocumentsPage() {
         </AnimatePresence>
       </form>
 
-      {/* Riwayat Dokumen */}
+      {/* SECTION D: RIWAYAT DOKUMEN */}
       <div className="space-y-2.5">
-        <h3 className="text-xs font-extrabold text-slate-800">Riwayat Dokumen (Invoice, Kwitansi &amp; Tanda Terima)</h3>
+        <h3 className="text-xs font-extrabold text-slate-800">Riwayat Dokumen Tersimpan</h3>
 
         <div className="grid grid-cols-2 gap-2">
           <div className="relative">
@@ -336,7 +618,7 @@ export default function DocumentsPage() {
         ) : docs.length === 0 ? (
           <EmptyCatorState
             title="Belum ada dokumen tagihan tersimpan"
-            description="Pilih periode di atas lalu klik Buat Tagihan untuk menerbitkan Invoice, Kwitansi, dan Tanda Terima dengan satu nomor surat."
+            description="Cetak dokumen harian, paket bulanan, atau buat tagihan periode untuk menyimpan riwayat nomor surat."
           />
         ) : (
           <div className="space-y-2.5">
@@ -352,7 +634,9 @@ export default function DocumentsPage() {
                     <p className="text-xs font-extrabold text-[#14532d]">{d.doc_number}</p>
                     <p className="text-[11px] font-bold text-slate-700">{d.client_name}</p>
                     <p className="text-[10.5px] text-slate-500">
-                      Periode: {formatDateShort(d.period_start)} &ndash; {formatDateShort(d.period_end)}
+                      {d.period_start === d.period_end
+                        ? `Harian: ${formatDateShort(d.period_start)}`
+                        : `Periode: ${formatDateShort(d.period_start)} – ${formatDateShort(d.period_end)}`}
                     </p>
                   </div>
                   <div className="text-right">

@@ -7,6 +7,7 @@ import {
   buildInvoiceDocumentPdf,
   buildKwitansiDocumentPdf,
   buildTandaTerimaDocumentPdf,
+  buildMonthlyBundlePdf,
 } from './pdfDocuments.js';
 
 const MONTHS_ID = [
@@ -1021,6 +1022,245 @@ export default async function handler(req, res) {
         buf = await buildTandaTerimaDocumentPdf(docRecord);
         filename = `TandaTerima_${safeNo}.pdf`;
       }
+
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      return res.end(buf);
+    }
+
+    // Helper: Ensure a single date has one permanent synchronized doc_number
+    async function ensureDailyDoc(dateStr, opts = {}) {
+      const summary = await getPeriodSummary(db, dateStr, dateStr);
+      if (summary.total_frequency === 0) return null;
+
+      const [existing] = await db.query(
+        `SELECT id, doc_number,
+                DATE_FORMAT(invoice_date, '%Y-%m-%d') as invoice_date,
+                DATE_FORMAT(handover_date, '%Y-%m-%d') as handover_date,
+                DATE_FORMAT(period_start, '%Y-%m-%d') as period_start,
+                DATE_FORMAT(period_end, '%Y-%m-%d') as period_end,
+                client_name, client_address, signer_name, handover_signer,
+                total_days, total_frequency, total_cator, unit_price, total_amount, terbilang, items_json
+         FROM billing_documents
+         WHERE period_start = ? AND period_end = ?
+         ORDER BY id ASC LIMIT 1`,
+        [dateStr, dateStr]
+      );
+
+      if (existing.length > 0) {
+        const r = existing[0];
+        if (
+          Number(r.total_cator) !== summary.total_cator ||
+          Number(r.total_amount) !== summary.total_amount
+        ) {
+          await db.query(
+            `UPDATE billing_documents
+             SET total_days = ?, total_frequency = ?, total_cator = ?, total_amount = ?, terbilang = ?, items_json = ?
+             WHERE id = ?`,
+            [
+              summary.total_days,
+              summary.total_frequency,
+              summary.total_cator,
+              summary.total_amount,
+              summary.terbilang,
+              JSON.stringify(summary.items),
+              r.id,
+            ]
+          );
+        }
+        return {
+          ...r,
+          total_days: summary.total_days,
+          total_frequency: summary.total_frequency,
+          total_cator: summary.total_cator,
+          unit_price: Number(r.unit_price),
+          total_amount: summary.total_amount,
+          terbilang: summary.terbilang,
+          items: summary.items,
+        };
+      }
+
+      const [dY, dM] = dateStr.split('-').map(Number);
+      const romanMonth = ROMAN_MONTHS[dM] || 'XII';
+      const prefix = `INV/TPS3R-JM/${romanMonth}/${dY}/`;
+      const clientName = String(opts.client_name || 'PT YIYI JAYA PACKAGING').trim();
+      const clientAddress = String(opts.client_address || 'Cicalengka – Bandung, Jawa Barat').trim();
+      const signerName = String(opts.signer_name || 'M. Yakub').trim();
+      const handoverSigner = String(opts.handover_signer || 'Taufik').trim();
+
+      const conn = await db.getConnection();
+      try {
+        await conn.beginTransaction();
+        const [latest] = await conn.query(
+          'SELECT doc_number FROM billing_documents WHERE doc_number LIKE ? ORDER BY doc_number DESC LIMIT 1 FOR UPDATE',
+          [`${prefix}%`]
+        );
+        let nextSeq = 1;
+        if (latest.length > 0) {
+          const lastSeq = Number(latest[0].doc_number.split('/').pop());
+          if (!Number.isNaN(lastSeq)) nextSeq = lastSeq + 1;
+        }
+        const docNumber = `${prefix}${String(nextSeq).padStart(3, '0')}`;
+        const [ins] = await conn.query(
+          `INSERT INTO billing_documents
+           (doc_number, invoice_date, handover_date, period_start, period_end,
+            client_name, client_address, signer_name, handover_signer,
+            total_days, total_frequency, total_cator, unit_price, total_amount, terbilang, items_json, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            docNumber,
+            dateStr,
+            dateStr,
+            dateStr,
+            dateStr,
+            clientName,
+            clientAddress,
+            signerName,
+            handoverSigner,
+            summary.total_days,
+            summary.total_frequency,
+            summary.total_cator,
+            summary.unit_price,
+            summary.total_amount,
+            summary.terbilang,
+            JSON.stringify(summary.items),
+            authUser.id,
+          ]
+        );
+        await conn.commit();
+        return {
+          id: ins.insertId,
+          doc_number: docNumber,
+          invoice_date: dateStr,
+          handover_date: dateStr,
+          period_start: dateStr,
+          period_end: dateStr,
+          client_name: clientName,
+          client_address: clientAddress,
+          signer_name: signerName,
+          handover_signer: handoverSigner,
+          ...summary,
+        };
+      } catch (txErr) {
+        await conn.rollback();
+        throw txErr;
+      } finally {
+        conn.release();
+      }
+    }
+
+    if (path === '/documents/daily-preview' && req.method === 'GET') {
+      const dateStr = formatDateYmd(url.searchParams.get('date'));
+      if (!dateStr) return sendJson(res, 422, { message: 'Tanggal wajib diisi.' });
+      const summary = await getPeriodSummary(db, dateStr, dateStr);
+      const [existing] = await db.query(
+        'SELECT id, doc_number FROM billing_documents WHERE period_start = ? AND period_end = ? ORDER BY id ASC LIMIT 1',
+        [dateStr, dateStr]
+      );
+      return sendJson(res, 200, {
+        date: dateStr,
+        doc_number: existing[0]?.doc_number || null,
+        ...summary,
+      });
+    }
+
+    if (path === '/documents/daily-print' && req.method === 'GET') {
+      const dateStr = formatDateYmd(url.searchParams.get('date'));
+      const type = String(url.searchParams.get('type') || 'invoice');
+      if (!dateStr) return sendJson(res, 422, { message: 'Tanggal wajib diisi.' });
+      const docRecord = await ensureDailyDoc(dateStr, {
+        client_name: url.searchParams.get('client_name'),
+        signer_name: url.searchParams.get('signer_name'),
+        handover_signer: url.searchParams.get('handover_signer'),
+      });
+      if (!docRecord) {
+        return sendJson(res, 404, { message: `Tidak ada transaksi pada tanggal ${dateStr}.` });
+      }
+      const safeNo = docRecord.doc_number.replaceAll('/', '-');
+      let buf;
+      let filename;
+      if (type === 'kwitansi') {
+        buf = await buildKwitansiDocumentPdf(docRecord);
+        filename = `Kwitansi_Harian_${dateStr}_${safeNo}.pdf`;
+      } else if (type === 'tanda-terima') {
+        buf = await buildTandaTerimaDocumentPdf(docRecord);
+        filename = `TandaTerima_Harian_${dateStr}_${safeNo}.pdf`;
+      } else {
+        buf = await buildInvoiceDocumentPdf(docRecord);
+        filename = `Invoice_Harian_${dateStr}_${safeNo}.pdf`;
+      }
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      return res.end(buf);
+    }
+
+    if (path === '/documents/monthly-preview' && req.method === 'GET') {
+      const now = new Date();
+      const month = Number(url.searchParams.get('month') || now.getMonth() + 1);
+      const year = Number(url.searchParams.get('year') || now.getFullYear());
+      const report = await getMonthlyReportData(db, month, year);
+
+      const [existingRows] = await db.query(
+        `SELECT DATE_FORMAT(period_start, '%Y-%m-%d') as d, doc_number
+         FROM billing_documents
+         WHERE period_start = period_end AND YEAR(period_start) = ? AND MONTH(period_start) = ?`,
+        [year, month]
+      );
+      const docMap = new Map(existingRows.map((r) => [r.d, r.doc_number]));
+
+      const dates = report.daily_rekap.map((d) => ({
+        date: d.date,
+        total_angkut: d.total_angkut,
+        total_biaya: d.total_biaya,
+        doc_number: docMap.get(d.date) || null,
+      }));
+
+      return sendJson(res, 200, {
+        month,
+        year,
+        period_label: report.period_label,
+        total_tanggal: dates.length,
+        total_pengangkutan: report.total_cator,
+        total_nominal: report.total_biaya,
+        jumlah_invoice: dates.length,
+        jumlah_kwitansi: dates.length,
+        jumlah_tanda_terima: dates.length,
+        kelengkapan: dates.length > 0 ? 'Lengkap (Siap Cetak)' : 'Belum Ada Transaksi',
+        dates,
+      });
+    }
+
+    if (path === '/documents/monthly-bundle' && req.method === 'GET') {
+      const now = new Date();
+      const month = Number(url.searchParams.get('month') || now.getMonth() + 1);
+      const year = Number(url.searchParams.get('year') || now.getFullYear());
+      const mode = String(url.searchParams.get('type') || 'paket');
+      const report = await getMonthlyReportData(db, month, year);
+
+      if (report.daily_rekap.length === 0) {
+        return sendJson(res, 404, { message: `Tidak ada transaksi pada ${report.period_label}.` });
+      }
+
+      const dailyDocs = [];
+      for (const d of report.daily_rekap) {
+        const rec = await ensureDailyDoc(d.date, {
+          client_name: url.searchParams.get('client_name'),
+          signer_name: url.searchParams.get('signer_name'),
+          handover_signer: url.searchParams.get('handover_signer'),
+        });
+        if (rec) dailyDocs.push(rec);
+      }
+
+      const buf = await buildMonthlyBundlePdf(dailyDocs, mode);
+      const labelMap = {
+        invoice: `Invoice_Bulanan_${report.month_name}_${year}.pdf`,
+        kwitansi: `Kwitansi_Bulanan_${report.month_name}_${year}.pdf`,
+        'tanda-terima': `TandaTerima_Bulanan_${report.month_name}_${year}.pdf`,
+        paket: `Paket_Dokumen_Bulanan_${report.month_name}_${year}.pdf`,
+      };
+      const filename = labelMap[mode] || labelMap.paket;
 
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/pdf');

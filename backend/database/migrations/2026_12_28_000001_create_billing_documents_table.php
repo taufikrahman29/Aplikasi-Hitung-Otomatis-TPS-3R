@@ -38,3 +38,4 @@ return new class extends Migration
         // Intentionally left non-destructive to protect production document history.
     }
 };
+
