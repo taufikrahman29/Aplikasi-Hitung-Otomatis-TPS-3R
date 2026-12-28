@@ -688,6 +688,9 @@ export default function DocumentsPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-xs font-extrabold text-[#14532d] truncate">{d.doc_number}</p>
+                    <p className="text-[10.5px] font-bold text-[#0b4f8c] truncate">
+                      {String(d.doc_number || '').replace(/^INV\//, 'KWT/')}
+                    </p>
                     <p className="text-[11px] font-bold text-slate-700 mt-0.5">{d.client_name}</p>
                     <p className="text-[10.5px] text-slate-500 mt-0.5">
                       {d.period_start === d.period_end

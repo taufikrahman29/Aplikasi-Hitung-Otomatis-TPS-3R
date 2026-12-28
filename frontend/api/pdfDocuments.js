@@ -20,6 +20,10 @@ function resolveLogoPath() {
   return null;
 }
 
+export function toKwitansiNumber(docNumber) {
+  return String(docNumber || '').replace(/^INV\//, 'KWT/');
+}
+
 function formatRupiah(amount) {
   return 'Rp' + Number(amount || 0).toLocaleString('id-ID');
 }
@@ -286,10 +290,10 @@ export function renderKwitansiPage(doc, docRecord) {
   doc.rect(pad, pad, pageW - pad * 2, pageH - pad * 2).strokeColor(blue).lineWidth(2).stroke();
   doc.fillColor(blue).font('Helvetica-Bold').fontSize(24).text('K W I T A N S I', pad + 26, pad + 26);
 
-  const noBoxW = 240;
+  const noBoxW = 250;
   const noBoxX = pageW - pad - 26 - noBoxW;
   doc.rect(noBoxX, pad + 22, noBoxW, 30).strokeColor(blue).lineWidth(1).stroke();
-  doc.fillColor(blue).font('Helvetica-Bold').fontSize(11).text(`No.: ${docRecord.doc_number}`, noBoxX + 8, pad + 31, {
+  doc.fillColor(blue).font('Helvetica-Bold').fontSize(10.5).text(`No.: ${toKwitansiNumber(docRecord.doc_number)}`, noBoxX + 8, pad + 31, {
     width: noBoxW - 16,
     align: 'center',
   });
@@ -453,7 +457,7 @@ export function renderTandaTerimaPage(doc, docRecord, logoPath) {
     doc.fillColor('#0f172a').font('Helvetica').fontSize(8.3);
     doc.text(String(idx + 1), left + 3, y + 5.5, { width: cols[0] - 6, align: 'center' });
     doc.text(formatDateLong(item.date), left + cols[0] + 3, y + 5.5, { width: cols[1] - 6, align: 'center' });
-    doc.text(rowDocNo, left + cols[0] + cols[1] + 3, y + 5.5, { width: cols[2] - 6, align: 'center' });
+    doc.text(toKwitansiNumber(rowDocNo), left + cols[0] + cols[1] + 3, y + 5.5, { width: cols[2] - 6, align: 'center' });
     doc.text(rowDocNo, left + cols[0] + cols[1] + cols[2] + 3, y + 5.5, { width: cols[3] - 6, align: 'center' });
     doc.text(formatRupiah(item.total_biaya), left + cols[0] + cols[1] + cols[2] + cols[3] + 3, y + 5.5, {
       width: cols[4] - 6,

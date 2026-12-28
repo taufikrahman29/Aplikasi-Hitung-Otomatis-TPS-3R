@@ -916,8 +916,11 @@ export default async function handler(req, res) {
       try {
         await conn.beginTransaction();
         const [latest] = await conn.query(
-          'SELECT doc_number FROM billing_documents WHERE doc_number LIKE ? ORDER BY doc_number DESC LIMIT 1 FOR UPDATE',
-          [`${prefix}%`]
+          `SELECT doc_number FROM billing_documents
+           WHERE doc_number LIKE ?
+           ORDER BY CAST(SUBSTRING_INDEX(doc_number, '/', -1) AS UNSIGNED) DESC
+           LIMIT 1 FOR UPDATE`,
+          [`INV/TPS3R-JM/%/${invY}/%`]
         );
         let nextSeq = 1;
         if (latest.length > 0) {
@@ -1119,8 +1122,11 @@ export default async function handler(req, res) {
       try {
         await conn.beginTransaction();
         const [latest] = await conn.query(
-          'SELECT doc_number FROM billing_documents WHERE doc_number LIKE ? ORDER BY doc_number DESC LIMIT 1 FOR UPDATE',
-          [`${prefix}%`]
+          `SELECT doc_number FROM billing_documents
+           WHERE doc_number LIKE ?
+           ORDER BY CAST(SUBSTRING_INDEX(doc_number, '/', -1) AS UNSIGNED) DESC
+           LIMIT 1 FOR UPDATE`,
+          [`INV/TPS3R-JM/%/${dY}/%`]
         );
         let nextSeq = 1;
         if (latest.length > 0) {

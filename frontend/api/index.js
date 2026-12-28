@@ -916,8 +916,11 @@ export default async function handler(req, res) {
       try {
         await conn.beginTransaction();
         const [latest] = await conn.query(
-          'SELECT doc_number FROM billing_documents WHERE doc_number LIKE ? ORDER BY doc_number DESC LIMIT 1 FOR UPDATE',
-          [`${prefix}%`]
+          `SELECT doc_number FROM billing_documents
+           WHERE doc_number LIKE ?
+           ORDER BY CAST(SUBSTRING_INDEX(doc_number, '/', -1) AS UNSIGNED) DESC
+           LIMIT 1 FOR UPDATE`,
+          [`INV/TPS3R-JM/%/${invY}/%`]
         );
         let nextSeq = 1;
         if (latest.length > 0) {
@@ -978,6 +981,18 @@ export default async function handler(req, res) {
         message: `Dokumen ${createdDoc.doc_number} berhasil dibuat (Invoice, Kwitansi & Tanda Terima tersinkronisasi).`,
         data: createdDoc,
       });
+    }
+
+    if (path === '/documents' && req.method === 'DELETE') {
+      const isTaufik =
+        authUser.phone === '082214139962' || authUser.email === 'taufik@tps3r.jembarmanah.id';
+      if (!isTaufik) {
+        return sendJson(res, 403, {
+          message: 'Hanya akun Taufik yang diizinkan menghapus semua riwayat dokumen.',
+        });
+      }
+      await db.query('DELETE FROM billing_documents');
+      return sendJson(res, 200, { message: 'Semua riwayat dokumen berhasil dihapus.' });
     }
 
     const docDeleteMatch = path.match(/^\/documents\/(\d+)$/);
@@ -1107,8 +1122,11 @@ export default async function handler(req, res) {
       try {
         await conn.beginTransaction();
         const [latest] = await conn.query(
-          'SELECT doc_number FROM billing_documents WHERE doc_number LIKE ? ORDER BY doc_number DESC LIMIT 1 FOR UPDATE',
-          [`${prefix}%`]
+          `SELECT doc_number FROM billing_documents
+           WHERE doc_number LIKE ?
+           ORDER BY CAST(SUBSTRING_INDEX(doc_number, '/', -1) AS UNSIGNED) DESC
+           LIMIT 1 FOR UPDATE`,
+          [`INV/TPS3R-JM/%/${dY}/%`]
         );
         let nextSeq = 1;
         if (latest.length > 0) {
