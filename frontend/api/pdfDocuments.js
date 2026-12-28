@@ -322,12 +322,8 @@ export function renderKwitansiPage(doc, docRecord) {
   y += 54;
   doc.fillColor(blue).font('Helvetica-Bold').fontSize(13).text('Untuk pembayaran', labelX, y);
   doc.text(':', colonX, y);
-  const periodText =
-    docRecord.period_start === docRecord.period_end
-      ? formatDateSlash(docRecord.period_start)
-      : `${formatDateSlash(docRecord.period_start)} – ${formatDateSlash(docRecord.period_end)}`;
   doc.fillColor('#0f172a').font('Helvetica').fontSize(12.5).text(
-    `Jasa pengangkutan sampah domestik (${periodText})`,
+    'Jasa pengangkutan sampah domestik',
     valX,
     y
   );
