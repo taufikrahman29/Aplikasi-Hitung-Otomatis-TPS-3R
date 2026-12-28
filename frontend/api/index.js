@@ -907,6 +907,17 @@ export default async function handler(req, res) {
         return sendJson(res, 422, { message: 'Tidak ada transaksi pengangkutan pada periode tersebut.' });
       }
 
+      // Ensure each date in the period has its own permanent sequential daily doc_number (earliest -> latest)
+      for (const item of summary.items) {
+        const daily = await ensureDailyDoc(item.date, {
+          client_name: clientName,
+          client_address: clientAddress,
+          signer_name: signerName,
+          handover_signer: handoverSigner,
+        });
+        if (daily) item.doc_number = daily.doc_number;
+      }
+
       const [invY, invM] = invoiceDate.split('-').map(Number);
       const romanMonth = ROMAN_MONTHS[invM] || 'XII';
       const prefix = `INV/TPS3R-JM/${romanMonth}/${invY}/`;
@@ -1048,6 +1059,18 @@ export default async function handler(req, res) {
         buf = await buildKwitansiDocumentPdf(docRecord);
         filename = `Kwitansi_${safeNo}.pdf`;
       } else {
+        // Ensure every date row in Tanda Terima displays its own unique sequential doc_number
+        for (const item of docRecord.items) {
+          if (!item.doc_number && item.date) {
+            const daily = await ensureDailyDoc(item.date, {
+              client_name: docRecord.client_name,
+              client_address: docRecord.client_address,
+              signer_name: docRecord.signer_name,
+              handover_signer: docRecord.handover_signer,
+            });
+            if (daily) item.doc_number = daily.doc_number;
+          }
+        }
         buf = await buildTandaTerimaDocumentPdf(docRecord);
         filename = `TandaTerima_${safeNo}.pdf`;
       }
@@ -1111,6 +1134,19 @@ export default async function handler(req, res) {
       }
 
       const [dY, dM] = dateStr.split('-').map(Number);
+      // Ensure earlier dates in the same year receive sequential numbers before this date if not yet assigned
+      const [earlierDates] = await db.query(
+        `SELECT DISTINCT DATE_FORMAT(t.transport_date, '%Y-%m-%d') as d
+         FROM transactions t
+         LEFT JOIN billing_documents b ON b.period_start = t.transport_date AND b.period_end = t.transport_date
+         WHERE YEAR(t.transport_date) = ? AND t.transport_date < ? AND b.id IS NULL
+         ORDER BY d ASC`,
+        [dY, dateStr]
+      );
+      for (const row of earlierDates) {
+        await ensureDailyDoc(row.d, opts);
+      }
+
       const romanMonth = ROMAN_MONTHS[dM] || 'XII';
       const prefix = `INV/TPS3R-JM/${romanMonth}/${dY}/`;
       const clientName = String(opts.client_name || 'PT YIYI JAYA PACKAGING').trim();
@@ -1186,13 +1222,14 @@ export default async function handler(req, res) {
       const dateStr = formatDateYmd(url.searchParams.get('date'));
       if (!dateStr) return sendJson(res, 422, { message: 'Tanggal wajib diisi.' });
       const summary = await getPeriodSummary(db, dateStr, dateStr);
-      const [existing] = await db.query(
-        'SELECT id, doc_number FROM billing_documents WHERE period_start = ? AND period_end = ? ORDER BY id ASC LIMIT 1',
-        [dateStr, dateStr]
-      );
+      let docNumber = null;
+      if (summary.total_frequency > 0) {
+        const daily = await ensureDailyDoc(dateStr);
+        docNumber = daily?.doc_number || null;
+      }
       return sendJson(res, 200, {
         date: dateStr,
-        doc_number: existing[0]?.doc_number || null,
+        doc_number: docNumber,
         ...summary,
       });
     }
@@ -1233,6 +1270,18 @@ export default async function handler(req, res) {
       const month = Number(url.searchParams.get('month') || now.getMonth() + 1);
       const year = Number(url.searchParams.get('year') || now.getFullYear());
       const report = await getMonthlyReportData(db, month, year);
+
+      // Ensure all dates in this year up to this month have sequential permanent numbers in chronological order
+      const [yearDates] = await db.query(
+        `SELECT DISTINCT DATE_FORMAT(transport_date, '%Y-%m-%d') as d
+         FROM transactions
+         WHERE YEAR(transport_date) = ?
+         ORDER BY d ASC`,
+        [year]
+      );
+      for (const row of yearDates) {
+        await ensureDailyDoc(row.d);
+      }
 
       const [existingRows] = await db.query(
         `SELECT DATE_FORMAT(period_start, '%Y-%m-%d') as d, doc_number
