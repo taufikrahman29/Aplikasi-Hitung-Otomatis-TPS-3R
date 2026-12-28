@@ -23,6 +23,17 @@ import { CatorLoadingState, EmptyCatorState } from '../components/Skeleton';
 
 export default function DocumentsPage() {
   const { showToast } = useToast();
+  const currentUser = (() => {
+    try {
+      return JSON.parse(localStorage.getItem('tps3r_user') || 'null');
+    } catch {
+      return null;
+    }
+  })();
+  const isTaufik =
+    currentUser?.phone === '082214139962' ||
+    currentUser?.email === 'taufik@tps3r.jembarmanah.id';
+
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
   const firstOfMonth = `${today.slice(0, 7)}-01`;
@@ -682,14 +693,17 @@ export default function DocumentsPage() {
                         {d.total_days} Hari &bull; {d.total_cator} Cator
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteDocTarget(d)}
-                      title="Hapus Dokumen"
-                      className="btn-interactive p-1.5 rounded-lg text-red-500 hover:bg-red-50 border border-transparent hover:border-red-100 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {isTaufik && (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteDocTarget(d)}
+                        title="Hapus Dokumen"
+                        className="btn-interactive inline-flex items-center gap-1 px-2 py-1 rounded-lg text-red-600 bg-red-50 hover:bg-red-100 border border-red-100 text-[10.5px] font-bold cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Hapus</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 

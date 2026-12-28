@@ -982,6 +982,13 @@ export default async function handler(req, res) {
 
     const docDeleteMatch = path.match(/^\/documents\/(\d+)$/);
     if (docDeleteMatch && req.method === 'DELETE') {
+      const isTaufik =
+        authUser.phone === '082214139962' || authUser.email === 'taufik@tps3r.jembarmanah.id';
+      if (!isTaufik) {
+        return sendJson(res, 403, {
+          message: 'Hanya akun Taufik yang diizinkan menghapus riwayat dokumen.',
+        });
+      }
       const docId = Number(docDeleteMatch[1]);
       await db.query('DELETE FROM billing_documents WHERE id = ?', [docId]);
       return sendJson(res, 200, { message: 'Dokumen berhasil dihapus dari riwayat.' });
