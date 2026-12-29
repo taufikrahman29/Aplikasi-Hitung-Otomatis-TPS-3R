@@ -491,34 +491,55 @@ export function renderTandaTerimaPage(doc, docRecord, logoPath) {
     y = 45;
   }
 
-  // Rekening Pembayaran (Left) + Signature (Right)
+  // Rekening Pembayaran
   const bankRows = [
     ['Atas Nama', 'Ridwan Nur Rohman'],
     ['Bank BCA', '3760742502'],
     ['Bank BRI', '429201027893502'],
     ['Bank BNI', '2094516883'],
   ];
-  doc.rect(left, y, 225, 18).fillAndStroke(darkGreen, '#0f172a');
+  doc.rect(left, y, 240, 18).fillAndStroke(darkGreen, '#0f172a');
   doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(8.5).text('REKENING PEMBAYARAN', left, y + 5, {
-    width: 225,
+    width: 240,
     align: 'center',
   });
   bankRows.forEach(([label, val], idx) => {
     const ry = y + 18 + idx * 17;
-    doc.rect(left, ry, 80, 17).fillAndStroke('#ffffff', '#94a3b8');
-    doc.rect(left + 80, ry, 145, 17).fillAndStroke('#ffffff', '#94a3b8');
+    doc.rect(left, ry, 85, 17).fillAndStroke('#ffffff', '#94a3b8');
+    doc.rect(left + 85, ry, 155, 17).fillAndStroke('#ffffff', '#94a3b8');
     doc.fillColor('#0f172a').font('Helvetica').fontSize(8.5).text(label, left + 5, ry + 4.5);
-    doc.font('Helvetica-Bold').text(val, left + 85, ry + 4.5);
+    doc.font('Helvetica-Bold').text(val, left + 90, ry + 4.5);
   });
 
+  y += 18 + bankRows.length * 17 + 16;
+  if (y > 680) {
+    doc.addPage({ size: 'A4', layout: 'portrait', margin: 45 });
+    y = 45;
+  }
+
+  // Closing text (retained per user request)
+  doc.fillColor('#0f172a').font('Helvetica').fontSize(9.5).text(
+    'Demikian tanda terima ini dibuat dengan sebenarnya sebagai bukti penyerahan kwitansi dan rekapitulasi penarikan sampah domestik.',
+    left,
+    y,
+    { width: contentW }
+  );
+  y += 34;
+
+  // 2-column Signatures
+  doc.font('Helvetica-Bold').fontSize(9.5);
+  doc.text('Yang Menerima,', left + 10, y + 14, { width: 190, align: 'center' });
+  doc.text('PT Yiyi Jaya Packaging', left + 10, y + 28, { width: 190, align: 'center' });
+  doc.text('( _____________________ )', left + 10, y + 86, { width: 190, align: 'center' });
+
   const rX = left + contentW - 210;
-  doc.fillColor('#0f172a').font('Helvetica-Bold').fontSize(10);
-  doc.text(`Bandung, ${formatDateLong(docRecord.handover_date || docRecord.invoice_date)}`, rX, y + 2, {
+  doc.text(`Bandung, ${formatDateLong(docRecord.handover_date || docRecord.invoice_date)}`, rX, y, {
     width: 200,
     align: 'center',
   });
-  doc.text('TPS 3R Jembar Manah', rX, y + 18, { width: 200, align: 'center' });
-  doc.text(docRecord.handover_signer || docRecord.signer_name || 'Taufik', rX, y + 78, {
+  doc.text('Yang Menyerahkan,', rX, y + 14, { width: 200, align: 'center' });
+  doc.text('TPS 3R Jembar Manah', rX, y + 28, { width: 200, align: 'center' });
+  doc.text(docRecord.handover_signer || docRecord.signer_name || 'Taufik Rahman', rX, y + 86, {
     width: 200,
     align: 'center',
     underline: true,
