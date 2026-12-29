@@ -395,12 +395,12 @@ export function renderTandaTerimaPage(doc, docRecord, logoPath) {
   doc.moveTo(left, 102).lineTo(left + contentW, 102).strokeColor(darkGreen).lineWidth(1.5).stroke();
   doc.moveTo(left, 105).lineTo(left + contentW, 105).strokeColor(darkGreen).lineWidth(0.8).stroke();
 
-  doc.fillColor(darkGreen).font('Helvetica-Bold').fontSize(15).text('TANDA TERIMA', left, 118, {
+  doc.fillColor(darkGreen).font('Helvetica-Bold').fontSize(15).text('INVOICE', left, 118, {
     width: contentW,
     align: 'center',
   });
   doc.fillColor('#0f172a').font('Helvetica-Bold').fontSize(10.5).text(
-    'PENARIKAN SAMPAH DOMESTIK & PENYERAHAN KWITANSI',
+    'REKAPITULASI PENGANGKUTAN SAMPAH DOMESTIK',
     left,
     138,
     { width: contentW, align: 'center' }
@@ -412,10 +412,10 @@ export function renderTandaTerimaPage(doc, docRecord, logoPath) {
       ? formatDateLong(docRecord.period_start)
       : `${formatDateLong(docRecord.period_start)} – ${formatDateLong(docRecord.period_end)}`;
   const meta = [
-    ['Nomor Surat', docRecord.doc_number],
-    ['Telah Terima Dari', 'TPS 3R Jembar Manah'],
-    ['Kepada / Klien', docRecord.client_name || 'PT YIYI JAYA PACKAGING'],
-    ['Periode Penarikan', periodText],
+    ['Nomor Invoice', docRecord.doc_number],
+    ['Kepada Yth.', docRecord.client_name || 'PT YIYI JAYA PACKAGING'],
+    ['Alamat', docRecord.client_address || 'Cicalengka – Bandung, Jawa Barat'],
+    ['Periode Pengangkutan', periodText],
   ];
   meta.forEach(([label, val]) => {
     doc.fillColor('#0f172a').font('Helvetica').fontSize(10).text(label, left, y);
@@ -425,8 +425,8 @@ export function renderTandaTerimaPage(doc, docRecord, logoPath) {
   });
 
   y += 8;
-  const cols = [30, 108, 136, 136, contentW - 410];
-  const headers = ['No.', 'Tanggal Penarikan', 'Nomor Kwitansi', 'Nomor Invoice', 'Total Pembayaran'];
+  const cols = [32, 148, 95, 75, contentW - 350];
+  const headers = ['No.', 'Tanggal Pengangkutan', 'Kendaraan', 'Jumlah', 'Total Pembayaran'];
   let cx = left;
   headers.forEach((h, i) => {
     doc.rect(cx, y, cols[i], 22).fillAndStroke(darkGreen, '#0f172a');
@@ -439,22 +439,22 @@ export function renderTandaTerimaPage(doc, docRecord, logoPath) {
   y += 22;
 
   items.forEach((item, idx) => {
-    if (y > 680) {
+    if (y > 650) {
       doc.addPage({ size: 'A4', layout: 'portrait', margin: 45 });
       y = 45;
     }
-    const rowDocNo = item.doc_number || docRecord.doc_number;
     const bg = idx % 2 === 1 ? '#f0fdf4' : '#ffffff';
     cx = left;
     cols.forEach((w) => {
       doc.rect(cx, y, w, 19).fillAndStroke(bg, '#0f172a');
       cx += w;
     });
-    doc.fillColor('#0f172a').font('Helvetica').fontSize(8.3);
+    const qty = Number(item.total_angkut ?? docRecord.total_cator ?? 0);
+    doc.fillColor('#0f172a').font('Helvetica').fontSize(8.8);
     doc.text(String(idx + 1), left + 3, y + 5.5, { width: cols[0] - 6, align: 'center' });
     doc.text(formatDateLong(item.date), left + cols[0] + 3, y + 5.5, { width: cols[1] - 6, align: 'center' });
-    doc.text(toKwitansiNumber(rowDocNo), left + cols[0] + cols[1] + 3, y + 5.5, { width: cols[2] - 6, align: 'center' });
-    doc.text(rowDocNo, left + cols[0] + cols[1] + cols[2] + 3, y + 5.5, { width: cols[3] - 6, align: 'center' });
+    doc.text('CATOR', left + cols[0] + cols[1] + 3, y + 5.5, { width: cols[2] - 6, align: 'center' });
+    doc.text(`${qty}x`, left + cols[0] + cols[1] + cols[2] + 3, y + 5.5, { width: cols[3] - 6, align: 'center' });
     doc.text(formatRupiah(item.total_biaya), left + cols[0] + cols[1] + cols[2] + cols[3] + 3, y + 5.5, {
       width: cols[4] - 6,
       align: 'right',
@@ -484,26 +484,41 @@ export function renderTandaTerimaPage(doc, docRecord, logoPath) {
     y + 5.5,
     { width: contentW - 16 }
   );
-  y += 32;
+  y += 30;
 
-  doc.fillColor('#0f172a').font('Helvetica').fontSize(10).text(
-    'Demikian tanda terima ini dibuat dengan sebenarnya sebagai bukti penyerahan kwitansi dan rekapitulasi penarikan sampah domestik.',
-    left,
-    y,
-    { width: contentW }
-  );
-  y += 42;
+  if (y > 640) {
+    doc.addPage({ size: 'A4', layout: 'portrait', margin: 45 });
+    y = 45;
+  }
 
-  doc.font('Helvetica-Bold').fontSize(10);
-  doc.text('Yang Menerima,', left + 10, y + 14, { width: 190, align: 'center' });
-  doc.text('PT Yiyi Jaya Packaging', left + 10, y + 28, { width: 190, align: 'center' });
-  doc.text('( _____________________ )', left + 10, y + 96, { width: 190, align: 'center' });
+  // Rekening Pembayaran (Left) + Signature (Right)
+  const bankRows = [
+    ['Atas Nama', 'Ridwan Nur Rohman'],
+    ['Bank BCA', '3760742502'],
+    ['Bank BRI', '429201027893502'],
+    ['Bank BNI', '2094516883'],
+  ];
+  doc.rect(left, y, 225, 18).fillAndStroke(darkGreen, '#0f172a');
+  doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(8.5).text('REKENING PEMBAYARAN', left, y + 5, {
+    width: 225,
+    align: 'center',
+  });
+  bankRows.forEach(([label, val], idx) => {
+    const ry = y + 18 + idx * 17;
+    doc.rect(left, ry, 80, 17).fillAndStroke('#ffffff', '#94a3b8');
+    doc.rect(left + 80, ry, 145, 17).fillAndStroke('#ffffff', '#94a3b8');
+    doc.fillColor('#0f172a').font('Helvetica').fontSize(8.5).text(label, left + 5, ry + 4.5);
+    doc.font('Helvetica-Bold').text(val, left + 85, ry + 4.5);
+  });
 
   const rX = left + contentW - 210;
-  doc.text(`Bandung, ${formatDateLong(docRecord.handover_date)}`, rX, y, { width: 200, align: 'center' });
-  doc.text('Yang Menyerahkan,', rX, y + 14, { width: 200, align: 'center' });
-  doc.text('TPS 3R Jembar Manah', rX, y + 28, { width: 200, align: 'center' });
-  doc.text(docRecord.handover_signer || 'Taufik', rX, y + 96, {
+  doc.fillColor('#0f172a').font('Helvetica-Bold').fontSize(10);
+  doc.text(`Bandung, ${formatDateLong(docRecord.handover_date || docRecord.invoice_date)}`, rX, y + 2, {
+    width: 200,
+    align: 'center',
+  });
+  doc.text('TPS 3R Jembar Manah', rX, y + 18, { width: 200, align: 'center' });
+  doc.text(docRecord.handover_signer || docRecord.signer_name || 'Taufik', rX, y + 78, {
     width: 200,
     align: 'center',
     underline: true,
@@ -546,6 +561,7 @@ function buildMonthlyTandaTerimaRecapRecord(dailyDocs) {
     return {
       date: d.period_start,
       doc_number: d.doc_number,
+      total_angkut: Number(d.total_cator || 0),
       total_biaya: Number(d.total_amount || 0),
     };
   });

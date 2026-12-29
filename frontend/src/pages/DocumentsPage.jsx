@@ -328,7 +328,7 @@ export default function DocumentsPage() {
             className="btn-interactive flex items-center justify-center gap-1 bg-emerald-700 disabled:opacity-45 text-white text-[10.5px] font-bold py-2 px-1.5 rounded-xl cursor-pointer"
           >
             {busyPdf === 'daily-tanda-terima' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ClipboardCheck className="w-3.5 h-3.5" />}
-            <span>Tanda Terima</span>
+            <span>Invoice Rekap</span>
           </button>
         </div>
       </div>
@@ -425,7 +425,7 @@ export default function DocumentsPage() {
             className="btn-interactive flex items-center justify-center gap-1 bg-emerald-700 disabled:opacity-45 text-white text-[10px] font-bold py-2 px-1.5 rounded-xl cursor-pointer"
           >
             {busyPdf === 'bundle-tanda-terima' ? <Loader2 className="w-3 h-3 animate-spin" /> : <ClipboardCheck className="w-3 h-3" />}
-            <span>Semua Tanda Terima</span>
+            <span>Semua Invoice Rekap</span>
           </button>
         </div>
 
@@ -611,7 +611,7 @@ export default function DocumentsPage() {
                   className="btn-interactive flex items-center justify-center gap-1 bg-emerald-700 text-white text-[10.5px] font-bold py-2 rounded-lg cursor-pointer"
                 >
                   <ClipboardCheck className="w-3.5 h-3.5" />
-                  <span>Tanda Terima</span>
+                  <span>Invoice Rekap</span>
                 </button>
               </div>
             </motion.div>
@@ -734,7 +734,7 @@ export default function DocumentsPage() {
                     className="btn-interactive flex items-center justify-center gap-1.5 bg-teal-50 hover:bg-teal-100 text-teal-800 text-[11px] font-bold py-2 rounded-xl cursor-pointer"
                   >
                     {busyPdf === `${d.id}-tanda-terima-pdf` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
-                    <span>Tanda Terima</span>
+                    <span>Invoice Rekap</span>
                   </button>
                 </div>
               </motion.div>
